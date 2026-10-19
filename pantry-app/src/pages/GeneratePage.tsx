@@ -232,8 +232,8 @@ export default function GeneratePage() {
               className="form-select"
             >
               {codeModels.map(m => (
-                <option key={m.id} value={m.id}>
-                  {m.id} ({m.quality_tier || 'compact'})
+                <option key={m.package_id || m.id} value={m.id}>
+                  {(m.label || m.aliases?.[0] || m.id)} ({m.quality_tier || 'compact'})
                 </option>
               ))}
             </select>

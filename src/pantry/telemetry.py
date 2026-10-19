@@ -71,6 +71,9 @@ class RequestLogTracker:
         tokens_out: int = 0,
         duration_ms: int = 0,
         status: int | str = 200,
+        action: str = "inference",
+        package_id: str | None = None,
+        modality: str | None = None,
     ) -> None:
         with self._lock:
             now_t = time.time()
@@ -88,6 +91,27 @@ class RequestLogTracker:
                 self._requests.pop()
         try:
             TelemetryPersistenceManager.get().save()
+        except Exception:
+            pass
+        # Metadata-only enterprise audit (never prompts/completions).
+        try:
+            from pantry.audit import emit as audit_emit
+
+            st = int(status) if isinstance(status, int) else (
+                500 if str(status).lower() in {"error", "err", "fail", "failed"} else 200
+            )
+            outcome = "success" if st < 400 else ("denied" if st == 403 else "error")
+            audit_emit(
+                action,
+                outcome=outcome,
+                package_id=package_id,
+                model=model or None,
+                modality=modality,
+                status=st,
+                duration_ms=int(duration_ms or 0),
+                tokens_in=int(tokens_in or 0),
+                tokens_out=int(tokens_out or 0),
+            )
         except Exception:
             pass
 

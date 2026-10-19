@@ -5,9 +5,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link
-    href="https://fonts.googleapis.com/css2?family=Lato:ital,wght@0,100;0,300;0,400;0,700;0,900;1,100;1,300;1,400;1,700;1,900&family=League+Spartan:wght@100..900&family=Outfit:wght@100..900&display=swap"
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap"
     rel="stylesheet">
-
 
   <title>Pantry · System Monitor</title>
   <script>
@@ -21,6 +20,42 @@
     })();
   </script>
   <style>
+    @font-face {
+      font-family: 'Prism Nocturne Sans';
+      font-style: normal;
+      font-weight: 300;
+      font-display: swap;
+      src: url('/fonts/prism-nocturne-sans-light-spaced.ttf') format('truetype');
+    }
+    @font-face {
+      font-family: 'Prism Nocturne Sans';
+      font-style: normal;
+      font-weight: 400;
+      font-display: swap;
+      src: url('/fonts/prism-nocturne-sans-regular-spaced.ttf') format('truetype');
+    }
+    @font-face {
+      font-family: 'Prism Nocturne Sans';
+      font-style: normal;
+      font-weight: 500;
+      font-display: swap;
+      src: url('/fonts/prism-nocturne-sans-regular-spaced.ttf') format('truetype');
+    }
+    @font-face {
+      font-family: 'Prism Nocturne Sans';
+      font-style: normal;
+      font-weight: 600;
+      font-display: swap;
+      src: url('/fonts/prism-nocturne-sans-bold-spaced.ttf') format('truetype');
+    }
+    @font-face {
+      font-family: 'Prism Nocturne Sans';
+      font-style: normal;
+      font-weight: 700;
+      font-display: swap;
+      src: url('/fonts/prism-nocturne-sans-bold-spaced.ttf') format('truetype');
+    }
+
     :root,
     [data-theme="light"],
     [data-theme="system"] {
@@ -79,9 +114,9 @@
 
       --radius-lg: 0.3rem;
       --radius-md: 0.25rem;
-      --font: "Myriad Pro", "Outfit", -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Plus Jakarta Sans", "Inter", "Segoe UI", Roboto, sans-serif;
-      --mono: "Myriad Pro", "Outfit", "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-      --monospace: "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --font: "Prism Nocturne Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --mono: "JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --monospace: "JetBrains Mono", "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
     }
 
     [data-theme="dark"] {
@@ -170,7 +205,8 @@
     h4,
     h5,
     h6 {
-      font-family: "League Spartan";
+      font-family: var(--font);
+      font-weight: 700;
     }
 
     strong {
@@ -4888,40 +4924,93 @@
             <div class="dashboard-subheader">
               <div>
                 <h1 class="dashboard-page-title">Enterprise Governance & Compliance</h1>
-                <p class="dashboard-page-sub">Audit logging, zero-retention compliance, content guardrails, and
-                  cryptographic provenance verification.</p>
+                <p class="dashboard-page-sub">Signed allowlists of approved package content hashes. Fail-open when no
+                  policy is active; enforce on resolve, pull, load, and CAS materialize when active.</p>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button class="btn-action" type="button" onclick="refreshGovernance()">↻ Refresh</button>
+                <button class="btn-action" type="button" id="gov-deactivate-btn" style="display:none;"
+                  onclick="deactivateGovernance()">Deactivate policy</button>
               </div>
             </div>
 
             <div class="gov-grid">
               <div class="gov-card">
                 <div class="gov-card-header">
-                  <div class="gov-card-title"><span>🔒</span> Zero-Retention & Memory Secrecy</div>
-                  <span class="status-badge ok">Verified</span>
+                  <div class="gov-card-title">Signed policy</div>
+                  <span class="status-badge" id="gov-status-badge">—</span>
                 </div>
-                <div class="gov-item"><span class="lbl">Disk Data Persistence</span><span class="val">0 Bytes (Ephemeral
-                    RAM)</span></div>
-                <div class="gov-item"><span class="lbl">CAS Deduplication Ratio</span><span class="val">1.46x
-                    Saved</span></div>
-                <div class="gov-item"><span class="lbl">IPC Socket Isolation</span><span class="val">POSIX SHM
-                    Zero-Copy</span></div>
-                <div class="gov-item"><span class="lbl">Air-Gap Guarantee</span><span class="val">127.0.0.1
-                    (Offline)</span></div>
+                <div class="gov-item"><span class="lbl">State</span><span class="val" id="gov-state">Loading…</span></div>
+                <div class="gov-item"><span class="lbl">Issuer</span><span class="val" id="gov-issuer">—</span></div>
+                <div class="gov-item"><span class="lbl">Issued</span><span class="val" id="gov-issued">—</span></div>
+                <div class="gov-item"><span class="lbl">Expires</span><span class="val" id="gov-expires">—</span></div>
+                <div class="gov-item"><span class="lbl">Allowlist size</span><span class="val" id="gov-count">—</span></div>
+                <div class="gov-item"><span class="lbl">Deny count (session)</span><span class="val" id="gov-denies">—</span></div>
+                <div class="gov-item"><span class="lbl">Path</span><span class="val font-mono" id="gov-path" style="font-size:11px;word-break:break-all;">—</span></div>
               </div>
 
               <div class="gov-card">
                 <div class="gov-card-header">
-                  <div class="gov-card-title"><span>🛡️</span> Content Safety Guardrails</div>
-                  <span class="status-badge ok">Enforced</span>
+                  <div class="gov-card-title">How it works</div>
                 </div>
-                <div class="gov-item"><span class="lbl">System Prompt Invariance</span><span class="val">Enforced</span>
-                </div>
-                <div class="gov-item"><span class="lbl">Automated PII Redaction</span><span class="val">Active</span>
-                </div>
-                <div class="gov-item"><span class="lbl">Max Context Quota</span><span class="val">32,768 Tokens</span>
-                </div>
-                <div class="gov-item"><span class="lbl">Harmful Filter</span><span class="val">Active</span></div>
+                <div class="gov-item"><span class="lbl">Delivery</span><span class="val">Governance pack → <code>pantry policy activate</code></span></div>
+                <div class="gov-item"><span class="lbl">Identity</span><span class="val">Recipe / blob SHA-256 (not name alone)</span></div>
+                <div class="gov-item"><span class="lbl">Default</span><span class="val">Fail-open when inactive</span></div>
+                <div class="gov-item"><span class="lbl">Extra</span><span class="val"><code>pip install 'pantry[governance]'</code></span></div>
+                <div class="gov-item"><span class="lbl">API</span><span class="val font-mono">GET /v1/policy</span></div>
               </div>
+
+              <div class="gov-card">
+                <div class="gov-card-header">
+                  <div class="gov-card-title">Audit trail (Claim 3)</div>
+                  <span class="status-badge ok" id="gov-audit-badge">Metadata only</span>
+                </div>
+                <div class="gov-item"><span class="lbl">State</span><span class="val" id="gov-audit-state">—</span></div>
+                <div class="gov-item"><span class="lbl">SIEM</span><span class="val" id="gov-audit-siem">—</span></div>
+                <div class="gov-item"><span class="lbl">Log size</span><span class="val" id="gov-audit-bytes">—</span></div>
+                <div class="gov-item"><span class="lbl">Path</span><span class="val font-mono" id="gov-audit-path" style="font-size:11px;word-break:break-all;">—</span></div>
+                <div class="gov-item"><span class="lbl">Guarantee</span><span class="val">Never prompts or completions</span></div>
+                <div class="gov-item"><span class="lbl">API</span><span class="val font-mono">GET /v1/audit</span></div>
+              </div>
+            </div>
+
+            <div class="gov-card" style="margin-top:16px;">
+              <div class="gov-card-header">
+                <div class="gov-card-title">Recent audit events</div>
+              </div>
+              <div id="gov-audit-empty" style="padding:12px 0;color:var(--text-muted);">No audit events yet.</div>
+              <table class="help-api-table" id="gov-audit-table" style="display:none;">
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>Action</th>
+                    <th>Actor</th>
+                    <th>Model</th>
+                    <th>Policy</th>
+                    <th>Outcome</th>
+                  </tr>
+                </thead>
+                <tbody id="gov-audit-body"></tbody>
+              </table>
+            </div>
+
+            <div class="gov-card" style="margin-top:16px;">
+              <div class="gov-card-header">
+                <div class="gov-card-title">Allowlist</div>
+              </div>
+              <div id="gov-allowlist-empty" style="padding:12px 0;color:var(--text-muted);">No active allowlist.</div>
+              <table class="help-api-table" id="gov-allowlist-table" style="display:none;">
+                <thead>
+                  <tr>
+                    <th>Package</th>
+                    <th>Family</th>
+                    <th>Version</th>
+                    <th>Recipe SHA-256</th>
+                    <th>Blobs</th>
+                  </tr>
+                </thead>
+                <tbody id="gov-allowlist-body"></tbody>
+              </table>
             </div>
           </div>
         </div>
@@ -4983,6 +5072,22 @@
                       <div class="help-card-desc">Local speech-to-text audio transcription via Whisper.</div>
                       <div class="help-card-cmd">pantry image "&lt;prompt&gt;"</div>
                       <div class="help-card-desc">Generate diffusion images locally via Metal acceleration (FLUX).</div>
+                    </div>
+
+                    <div class="help-card">
+                      <div class="help-card-header">
+                        <div class="help-card-title">🔏 Governance Policy</div>
+                      </div>
+                      <div class="help-card-cmd">pantry policy status</div>
+                      <div class="help-card-desc">Show whether a signed allowlist is active (issuer, expiry, entry count).</div>
+                      <div class="help-card-cmd">pantry policy activate &lt;governance_package_id&gt;</div>
+                      <div class="help-card-desc">Verify and activate policy from an installed governance pack.</div>
+                      <div class="help-card-cmd">pantry policy deactivate</div>
+                      <div class="help-card-desc">Remove active policy and return to fail-open.</div>
+                      <div class="help-card-cmd">pantry policy verify</div>
+                      <div class="help-card-desc">Re-verify signature and check local packages against allowlisted hashes.</div>
+                      <div class="help-card-cmd">pantry audit status / tail / export</div>
+                      <div class="help-card-desc">Metadata-only audit trail (who/model/when/policy — never prompts or completions).</div>
                     </div>
 
                     <div class="help-card">
@@ -5068,6 +5173,26 @@
                         <td><span class="help-method get">GET</span></td>
                         <td><span class="help-endpoint">/v1/models</span></td>
                         <td>OpenAI-style model list with modality & readiness info</td>
+                      </tr>
+                      <tr>
+                        <td><span class="help-method get">GET</span></td>
+                        <td><span class="help-endpoint">/v1/audit</span></td>
+                        <td>Metadata-only audit events (never prompts/completions)</td>
+                      </tr>
+                      <tr>
+                        <td><span class="help-method get">GET</span></td>
+                        <td><span class="help-endpoint">/v1/policy</span></td>
+                        <td>Active governance policy status + allowlist summary</td>
+                      </tr>
+                      <tr>
+                        <td><span class="help-method post">POST</span></td>
+                        <td><span class="help-endpoint">/v1/policy/activate</span></td>
+                        <td>Activate signed policy from a governance pack</td>
+                      </tr>
+                      <tr>
+                        <td><span class="help-method post">POST</span></td>
+                        <td><span class="help-endpoint">/v1/policy/deactivate</span></td>
+                        <td>Deactivate policy (fail-open)</td>
                       </tr>
                       <tr>
                         <td><span class="help-method get">GET</span></td>
@@ -6501,6 +6626,7 @@ pantry prune</pre>
       if (tab === 'playground') fetchPlaygroundModels();
       if (tab === 'packs') initModelPacksStudio();
       if (tab === 'performance') fetchSpeculativePairs();
+      if (tab === 'governance') refreshGovernance();
       if ((tab === 'performance' || tab === 'usage') && lastStats) {
         requestAnimationFrame(() => renderUI(lastStats));
       }
@@ -6508,6 +6634,118 @@ pantry prune</pre>
       // Re-trigger sparklines once tab layout is computed
       if (tab === 'monitor' && lastStats) {
         requestAnimationFrame(() => renderUI(lastStats));
+      }
+    }
+
+    async function refreshGovernance() {
+      const badge = document.getElementById('gov-status-badge');
+      const deactivateBtn = document.getElementById('gov-deactivate-btn');
+      try {
+        const res = await fetch('/v1/policy');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const active = !!data.active;
+        if (badge) {
+          badge.textContent = active ? 'Active' : 'Inactive';
+          badge.className = 'status-badge ' + (active ? 'ok' : '');
+        }
+        const set = (id, val) => {
+          const el = document.getElementById(id);
+          if (el) el.textContent = val == null || val === '' ? '—' : String(val);
+        };
+        set('gov-state', active ? 'Enforcing allowlist' : (data.reason || 'Fail-open (no valid policy)'));
+        set('gov-issuer', data.issuer);
+        set('gov-issued', data.issued_at);
+        set('gov-expires', data.expires_at || (active ? 'never' : '—'));
+        set('gov-count', active ? data.package_count : 0);
+        set('gov-denies', data.deny_count);
+        set('gov-path', data.policy_path);
+        if (deactivateBtn) deactivateBtn.style.display = active ? '' : 'none';
+
+        const empty = document.getElementById('gov-allowlist-empty');
+        const table = document.getElementById('gov-allowlist-table');
+        const body = document.getElementById('gov-allowlist-body');
+        const pkgs = Array.isArray(data.packages) ? data.packages : [];
+        if (!active || pkgs.length === 0) {
+          if (empty) empty.style.display = '';
+          if (table) table.style.display = 'none';
+          if (body) body.innerHTML = '';
+        } else {
+          if (empty) empty.style.display = 'none';
+          if (table) table.style.display = '';
+          if (body) {
+            body.innerHTML = pkgs.map(p => `
+              <tr>
+                <td class="font-mono">${escapeHtml(p.package_id || '')}</td>
+                <td>${escapeHtml(p.family || '—')}</td>
+                <td>${escapeHtml(p.version || '—')}</td>
+                <td class="font-mono" style="font-size:11px;">${escapeHtml((p.recipe_sha256 || '').slice(0, 16))}${(p.recipe_sha256 || '').length > 16 ? '…' : ''}</td>
+                <td>${p.blob_count != null ? p.blob_count : '—'}</td>
+              </tr>
+            `).join('');
+          }
+        }
+      } catch (e) {
+        if (badge) {
+          badge.textContent = 'Error';
+          badge.className = 'status-badge';
+        }
+        const state = document.getElementById('gov-state');
+        if (state) state.textContent = `Failed to load: ${e.message || e}`;
+      }
+      await refreshAudit();
+    }
+
+    async function refreshAudit() {
+      const set = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val == null || val === '' ? '—' : String(val);
+      };
+      try {
+        const res = await fetch('/v1/audit?limit=25');
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        set('gov-audit-state', data.enabled ? 'Recording (metadata only)' : 'Disabled');
+        set('gov-audit-bytes', data.bytes != null ? `${data.bytes} B` : '—');
+        set('gov-audit-siem', data.siem || 'off');
+        set('gov-audit-path', data.path);
+        const empty = document.getElementById('gov-audit-empty');
+        const table = document.getElementById('gov-audit-table');
+        const body = document.getElementById('gov-audit-body');
+        const events = Array.isArray(data.events) ? data.events.slice().reverse() : [];
+        if (!events.length) {
+          if (empty) empty.style.display = '';
+          if (table) table.style.display = 'none';
+          if (body) body.innerHTML = '';
+        } else {
+          if (empty) empty.style.display = 'none';
+          if (table) table.style.display = '';
+          if (body) {
+            body.innerHTML = events.map(e => `
+              <tr>
+                <td class="font-mono" style="font-size:11px;">${escapeHtml((e.ts || '').replace('T', ' ').replace('Z', ''))}</td>
+                <td>${escapeHtml(e.action || '—')}</td>
+                <td>${escapeHtml(e.actor || '—')}</td>
+                <td class="font-mono" style="font-size:11px;">${escapeHtml(e.package_id || e.model || '—')}</td>
+                <td>${escapeHtml(e.policy || '—')}</td>
+                <td>${escapeHtml(e.outcome || '—')}</td>
+              </tr>
+            `).join('');
+          }
+        }
+      } catch (e) {
+        set('gov-audit-state', `Failed: ${e.message || e}`);
+      }
+    }
+
+    async function deactivateGovernance() {
+      if (!confirm('Deactivate the signed governance policy and return to fail-open?')) return;
+      try {
+        const res = await fetch('/v1/policy/deactivate', { method: 'POST' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        await refreshGovernance();
+      } catch (e) {
+        alert(`Deactivate failed: ${e.message || e}`);
       }
     }
 

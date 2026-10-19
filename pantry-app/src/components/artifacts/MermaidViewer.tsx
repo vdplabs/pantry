@@ -21,7 +21,7 @@ mermaid.initialize({
   suppressErrorRendering: true,
   theme: 'base',
   securityLevel: 'loose',
-  fontFamily: 'Outfit, system-ui, sans-serif',
+  fontFamily: '"Prism Nocturne Sans", system-ui, sans-serif',
   themeVariables: {
     darkMode: true,
     background: '#090e18',

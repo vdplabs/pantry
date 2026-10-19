@@ -67,7 +67,7 @@ Conceptual example:
 | `modalities` | Resolve keys: `text`, `image_gen`, … (see [Modalities.md](Modalities.md)) |
 | `quality_tier` | `standard` \| `compact` \| `extreme` |
 | `template_family` | Chat packs: `chatml` / `llama3`; generative packs may use `none` |
-| `aliases` | Soft names; first alias is the preferred `/v1/models` id |
+| `aliases` | Soft names; first alias is the preferred `/v1/models` id (alias-less packs use a humanized id, e.g. `qwen2.5-32b-instruct-4bit`) |
 | `listable` | If `false`, hidden from `/v1/models` unless `?demos=1` |
 | `runtime.primary` | `echo` \| `echo_image` \| `mlx` \| `cuda` \| … |
 | `runtime.hf_repo` | Hugging Face repo for `pantry pull` (omit for echo*) |

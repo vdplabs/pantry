@@ -1161,6 +1161,172 @@ def pack_delete_cmd(
 
 app.add_typer(pack_app, name="pack")
 
+policy_app = typer.Typer(
+    name="policy",
+    help="Enterprise governance policy (signed allowlists of package content hashes).",
+    no_args_is_help=True,
+)
+
+
+@policy_app.command("status")
+def policy_status_cmd(
+    home: Path | None = typer.Option(None, help="Override PANTRY_HOME"),
+    data: Path | None = typer.Option(None, "--data", help="Override PANTRY_DATA"),
+) -> None:
+    """Show whether a signed governance policy is active."""
+    from pantry.policy import policy_status
+
+    store = _store(home, data)
+    st = policy_status(store.root)
+    if not st.active:
+        typer.echo(f"Policy: inactive ({st.reason or 'fail-open'})")
+        typer.echo(f"Deny count (session): {st.deny_count}")
+        return
+    typer.secho("Policy: active", fg=typer.colors.GREEN)
+    typer.echo(f"  Issuer:         {st.issuer or '—'}")
+    typer.echo(f"  Issued:         {st.issued_at or '—'}")
+    typer.echo(f"  Expires:        {st.expires_at or 'never'}")
+    typer.echo(f"  Allowlist size: {st.package_count}")
+    typer.echo(f"  Path:           {st.policy_path}")
+    typer.echo(f"  Deny count:     {st.deny_count}")
+
+
+@policy_app.command("activate")
+def policy_activate_cmd(
+    package_id: str = typer.Argument(..., help="Governance pack package id"),
+    home: Path | None = typer.Option(None, help="Override PANTRY_HOME"),
+    data: Path | None = typer.Option(None, "--data", help="Override PANTRY_DATA"),
+) -> None:
+    """Activate policy from an installed governance pack (verify signature, copy to PANTRY_HOME/policy)."""
+    from pantry.policy import PolicyDenied, activate_from_governance_pack
+
+    store = _store(home, data)
+    try:
+        st = activate_from_governance_pack(store, package_id, home=store.root)
+    except PolicyDenied as e:
+        typer.secho(f"✘ {e.message}", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from e
+    typer.secho(
+        f"✔ Activated policy from {package_id} (issuer={st.issuer}, entries={st.package_count})",
+        fg=typer.colors.GREEN,
+    )
+
+
+@policy_app.command("deactivate")
+def policy_deactivate_cmd(
+    home: Path | None = typer.Option(None, help="Override PANTRY_HOME"),
+    data: Path | None = typer.Option(None, "--data", help="Override PANTRY_DATA"),
+) -> None:
+    """Remove the active policy (return to fail-open)."""
+    from pantry.policy import deactivate_policy
+
+    store = _store(home, data)
+    deactivate_policy(store.root)
+    typer.secho("✔ Policy deactivated (fail-open)", fg=typer.colors.GREEN)
+
+
+@policy_app.command("verify")
+def policy_verify_cmd(
+    home: Path | None = typer.Option(None, help="Override PANTRY_HOME"),
+    data: Path | None = typer.Option(None, "--data", help="Override PANTRY_DATA"),
+) -> None:
+    """Re-verify the active signature and check local packages against allowlisted hashes."""
+    from pantry.policy import assert_package_allowed, load_active_policy, policy_status
+
+    store = _store(home, data)
+    st = policy_status(store.root)
+    if not st.active:
+        typer.echo(f"No active policy ({st.reason}). Nothing to verify.")
+        raise typer.Exit(code=0)
+    doc = load_active_policy(store.root)
+    if doc is None:
+        typer.secho("✘ Active policy failed to load/verify", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1)
+    typer.secho(f"✔ Signature ok (issuer={doc.issuer})", fg=typer.colors.GREEN)
+    ok = 0
+    bad = 0
+    for man in store.list_manifests():
+        mods = {m.lower() for m in (man.modalities or [])}
+        if (man.role or "").lower() == "governance" or "governance" in mods:
+            continue
+        if doc.entry_for(man.id) is None:
+            continue
+        try:
+            assert_package_allowed(man, home=store.root, store=store)
+            typer.echo(f"  ✔ {man.id}")
+            ok += 1
+        except Exception as e:  # noqa: BLE001
+            typer.secho(f"  ✘ {man.id}: {e}", fg=typer.colors.RED)
+            bad += 1
+    typer.echo(f"Checked allowlisted locals: {ok} ok, {bad} mismatch")
+    if bad:
+        raise typer.Exit(code=1)
+
+
+app.add_typer(policy_app, name="policy")
+
+audit_app = typer.Typer(
+    name="audit",
+    help="Metadata-only audit trail (who/what/when/policy — never prompts or completions).",
+    no_args_is_help=True,
+)
+
+
+@audit_app.command("status")
+def audit_status_cmd(
+    home: Path | None = typer.Option(None, help="Override PANTRY_HOME"),
+    data: Path | None = typer.Option(None, "--data", help="Override PANTRY_DATA"),
+) -> None:
+    """Show audit log path, size, and SIEM shipping mode."""
+    from pantry.audit import audit_status
+
+    store = _store(home, data)
+    st = audit_status(store.root)
+    typer.echo(f"Enabled:  {st['enabled']}")
+    typer.echo(f"Path:     {st['path']}")
+    typer.echo(f"Bytes:    {st['bytes']}")
+    typer.echo(f"SIEM:     {st['siem']}")
+    typer.echo(f"Content:  {st['content_policy']} (Claim 3 zero-retention)")
+
+
+@audit_app.command("tail")
+def audit_tail_cmd(
+    n: int = typer.Option(20, "-n", help="Number of recent events"),
+    home: Path | None = typer.Option(None, help="Override PANTRY_HOME"),
+    data: Path | None = typer.Option(None, "--data", help="Override PANTRY_DATA"),
+) -> None:
+    """Print recent audit events as JSON lines (metadata only)."""
+    from pantry.audit import read_recent
+
+    store = _store(home, data)
+    for ev in read_recent(store.root, limit=n):
+        typer.echo(json.dumps(ev, ensure_ascii=False))
+
+
+@audit_app.command("export")
+def audit_export_cmd(
+    out: Path | None = typer.Option(None, "--out", help="Write to file (default: stdout)"),
+    home: Path | None = typer.Option(None, help="Override PANTRY_HOME"),
+    data: Path | None = typer.Option(None, "--data", help="Override PANTRY_DATA"),
+) -> None:
+    """Export the append-only audit JSONL (copy; original stays intact)."""
+    from pantry.audit import audit_log_path
+
+    store = _store(home, data)
+    path = audit_log_path(store.root)
+    if not path.is_file():
+        typer.echo("No audit log yet.")
+        raise typer.Exit(code=0)
+    text = path.read_text(encoding="utf-8")
+    if out is None:
+        typer.echo(text, nl=False)
+    else:
+        out.write_text(text, encoding="utf-8")
+        typer.secho(f"✔ Wrote {out}", fg=typer.colors.GREEN)
+
+
+app.add_typer(audit_app, name="audit")
+
 cache_app = typer.Typer(
     name="cache",
     help="Manage local weight and CAS content-addressed caches.",

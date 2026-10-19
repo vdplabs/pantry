@@ -43,6 +43,12 @@ def pull_package(
         raise PullError(f"package not found: {package_id}; expected a Pantry package/alias or Hugging Face owner/repository id")
 
     store.write_manifest(man)
+
+    from pantry.policy import assert_package_allowed
+
+    # May raise PolicyDenied — callers map to HTTP 403.
+    assert_package_allowed(man, home=store.root, store=store)
+
     primary = (man.runtime.primary or "echo").lower()
     if primary == "echo" or primary.startswith("echo_") or not man.runtime.hf_repo:
         res = {

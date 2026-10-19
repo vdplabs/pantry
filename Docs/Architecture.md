@@ -98,5 +98,7 @@ Completions take a process-wide asyncio lock (FIFO). A `priority=batch` flag exi
 
 - Bind to loopback by default (`127.0.0.1`), configurable via `--host`.
 - No arbitrary shell from packages.
-- Optional auth / LAN bind / signed manifests are post-MVP.
+- Optional auth / LAN bind remain post-MVP.
+- **Signed governance policy** (optional): a governance pack can activate an Ed25519-signed allowlist of package recipe/blob digests under `PANTRY_HOME/policy/`. When active, resolve / pull / load / CAS materialize enforce the allowlist; when absent or unverifiable, behavior is **fail-open**. See [Governance.md](Governance.md).
+- **Metadata-only audit trail**: append-only `$PANTRY_HOME/audit/events.jsonl` (optional SIEM via syslog/JSON) records who / model / when / resolve outcome / policy decision for pull, load, inference, etc. Never prompts or completions (Claim 3 zero-retention). See [Audit.md](Audit.md).
 

@@ -384,16 +384,67 @@ class Service:
         return self.store.weights_ready(p)
 
     def resolve_req(self, req: CapabilityRequest) -> dict[str, Any]:
+        from pantry.audit import emit as audit_emit
+
         try:
             result = resolve(req, self.packages(), is_ready=self._ready, store=self.store)
         except ResolveError as e:
+            audit_emit(
+                "resolve",
+                outcome="not_found" if "policy denied" not in e.message.lower() else "denied",
+                modality=getattr(req, "modality", None),
+                status=403 if "policy denied" in e.message.lower() else 404,
+                detail=e.message,
+                resolve={
+                    "modality": getattr(req, "modality", None),
+                    "quality": str(getattr(req, "quality_tier", None) or ""),
+                    "ram_gb_max": getattr(req, "ram_gb_max", None),
+                    "error": e.message[:200],
+                },
+                home=self.store.root,
+            )
             raise HTTPException(status_code=404, detail=e.message) from e
-        return result.model_dump()
+        payload = result.model_dump()
+        audit_emit(
+            "resolve",
+            outcome="success",
+            package_id=result.package_id,
+            model=result.package_id,
+            modality=getattr(req, "modality", None),
+            status=200,
+            resolve={
+                "modality": getattr(req, "modality", None),
+                "quality": str(getattr(req, "quality_tier", None) or ""),
+                "ram_gb_max": getattr(req, "ram_gb_max", None),
+                "package_id": result.package_id,
+                "draft_package_id": (result.plan or {}).get("draft_package_id")
+                if isinstance(result.plan, dict)
+                else None,
+                "speculative": bool((result.plan or {}).get("speculative"))
+                if isinstance(result.plan, dict)
+                else False,
+            },
+            home=self.store.root,
+        )
+        return payload
 
     def resolve_model(self, model: str) -> PackageManifest:
         pkg = find_by_model_string(model, self.packages(), is_ready=self._ready)
         if pkg is None:
             raise HTTPException(status_code=404, detail=f"unknown model: {model}")
+        from pantry.policy import PolicyDenied, assert_package_allowed
+
+        try:
+            assert_package_allowed(pkg, home=self.store.root, store=self.store)
+        except PolicyDenied as e:
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "type": "policy_denied",
+                    "message": e.message,
+                    "package_id": e.package_id or pkg.id,
+                },
+            ) from e
         return pkg
 
 def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
@@ -422,8 +473,33 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
         allow_headers=["*"],
     )
 
+    @app.middleware("http")
+    async def audit_request_context(request: Request, call_next):  # type: ignore[no-untyped-def]
+        """Bind actor/client metadata for audit events; never reads request/response bodies."""
+        from pantry.audit import clear_request_context, set_request_context
+
+        actor = (
+            request.headers.get("x-pantry-actor")
+            or request.headers.get("x-actor")
+            or None
+        )
+        client = request.client.host if request.client else None
+        req_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+        set_request_context(actor=actor, client=client, request_id=req_id)
+        try:
+            response = await call_next(request)
+            return response
+        finally:
+            clear_request_context()
+
     telemetry = TelemetryCollector(store, svc=svc)
-    dashboard_path = Path(__file__).parent / "static" / "dashboard.html"
+    static_dir = Path(__file__).parent / "static"
+    dashboard_path = static_dir / "dashboard.html"
+    fonts_dir = static_dir / "fonts"
+    if fonts_dir.is_dir():
+        from fastapi.staticfiles import StaticFiles
+
+        app.mount("/fonts", StaticFiles(directory=str(fonts_dir)), name="fonts")
 
     @app.get("/dashboard", response_class=HTMLResponse)
     def dashboard() -> HTMLResponse:
@@ -452,6 +528,8 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
             "video": "/v1/video/generations",
             "memory": "/v1/memory",
             "resolve": "/v1/resolve",
+            "audit": "/v1/audit",
+            "policy": "/v1/policy",
             "adapters": "/v1/adapters",
             "shm": "/v1/shm",
             "storage": "/v1/storage",
@@ -715,6 +793,83 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
         except Exception as exc:
             raise HTTPException(status_code=404, detail=f"Failed to fetch model details: {exc}") from exc
 
+    @app.get("/v1/audit")
+    def audit_get(limit: int = 50) -> dict[str, Any]:
+        from pantry.audit import audit_status, read_recent
+
+        st = audit_status(store.root)
+        return {
+            **st,
+            "events": read_recent(store.root, limit=limit),
+        }
+
+    @app.get("/v1/policy")
+    def policy_get() -> dict[str, Any]:
+        from pantry.policy import load_active_policy, policy_status
+
+        st = policy_status(store.root)
+        out: dict[str, Any] = {
+            "active": st.active,
+            "issuer": st.issuer,
+            "issued_at": st.issued_at,
+            "expires_at": st.expires_at,
+            "package_count": st.package_count,
+            "verified": st.verified,
+            "reason": st.reason,
+            "deny_count": st.deny_count,
+            "policy_path": st.policy_path,
+            "packages": [],
+        }
+        if st.active:
+            doc = load_active_policy(store.root)
+            if doc is not None:
+                out["packages"] = [
+                    {
+                        "package_id": p.package_id,
+                        "family": p.family,
+                        "version": p.version,
+                        "recipe_sha256": p.recipe_sha256,
+                        "blob_count": len(p.blob_sha256),
+                    }
+                    for p in doc.packages
+                ]
+        return out
+
+    @app.post("/v1/policy/activate")
+    def policy_activate(body: dict[str, Any]) -> dict[str, Any]:
+        from pantry.policy import PolicyDenied, activate_from_governance_pack
+
+        package_id = str(body.get("package_id") or "").strip()
+        if not package_id:
+            raise HTTPException(status_code=400, detail="package_id required")
+        try:
+            st = activate_from_governance_pack(store, package_id, home=store.root)
+            svc.log_event(f"Activated governance policy from {package_id}")
+            return {
+                "ok": True,
+                "active": st.active,
+                "issuer": st.issuer,
+                "package_count": st.package_count,
+                "reason": st.reason,
+            }
+        except PolicyDenied as e:
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "type": "policy_denied",
+                    "message": e.message,
+                    "package_id": e.package_id or package_id,
+                },
+            ) from e
+
+    @app.post("/v1/policy/deactivate")
+    def policy_deactivate() -> dict[str, Any]:
+        from pantry.policy import deactivate_policy
+
+        deactivate_policy(store.root)
+        svc.log_event("Deactivated governance policy (fail-open)")
+        return {"ok": True, "active": False}
+
     @app.get("/v1/packs/intents")
     def pack_intents() -> dict[str, Any]:
         from pantry.hub import get_intent_bindings
@@ -820,14 +975,45 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
 
     @app.post("/v1/pull")
     async def pull(req: PullBody) -> Any:
+        from pantry.policy import PolicyDenied
+
         pkg_id = req.package_id
         if not req.stream:
+            from pantry.audit import emit as audit_emit
+
             try:
                 res = await asyncio.to_thread(pull_package, store, pkg_id)
-                svc.touch_model(pkg_id)
+                resolved_id = res.get("package_id") if isinstance(res, dict) else pkg_id
+                svc.touch_model(str(resolved_id or pkg_id))
                 svc.log_event(f"Pulled model package: {pkg_id}")
+                audit_emit(
+                    "pull",
+                    outcome="success",
+                    package_id=str(resolved_id or pkg_id),
+                    model=pkg_id,
+                    status=200,
+                    home=store.root,
+                )
                 return res
+            except PolicyDenied as e:
+                raise HTTPException(
+                    status_code=403,
+                    detail={
+                        "type": "policy_denied",
+                        "message": e.message,
+                        "package_id": e.package_id or pkg_id,
+                    },
+                ) from e
             except PullError as e:
+                audit_emit(
+                    "pull",
+                    outcome="error",
+                    package_id=pkg_id,
+                    model=pkg_id,
+                    status=400,
+                    detail=e.message,
+                    home=store.root,
+                )
                 raise HTTPException(status_code=400, detail=e.message) from e
 
         async def _stream_pull_events() -> AsyncIterator[str]:
@@ -845,10 +1031,30 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
                     pass
 
             def _worker() -> None:
+                from pantry.audit import emit as audit_emit
+
                 try:
-                    res = pull_package(store, pkg_id, progress_callback=_callback)
+                    pull_package(store, pkg_id, progress_callback=_callback)
                     svc.touch_model(pkg_id)
                     svc.log_event(f"Pulled model package: {pkg_id}")
+                    audit_emit(
+                        "pull",
+                        outcome="success",
+                        package_id=pkg_id,
+                        model=pkg_id,
+                        status=200,
+                        home=store.root,
+                    )
+                    _safe_put(None)
+                except PolicyDenied as exc:
+                    _safe_put(
+                        {
+                            "status": "error",
+                            "package_id": pkg_id,
+                            "error": exc.message,
+                            "type": "policy_denied",
+                        }
+                    )
                     _safe_put(None)
                 except Exception as exc:
                     err_msg = exc.message if hasattr(exc, "message") else str(exc)
@@ -905,10 +1111,34 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
                 ),
             )
 
+        from pantry.policy import PolicyDenied, assert_package_allowed
+
+        try:
+            assert_package_allowed(pkg, home=store.root, store=store)
+        except PolicyDenied as e:
+            raise HTTPException(
+                status_code=403,
+                detail={
+                    "type": "policy_denied",
+                    "message": e.message,
+                    "package_id": e.package_id or pkg.id,
+                },
+            ) from e
+
+        from pantry.audit import emit as audit_emit
+
         target_id = pkg.id
         svc.touch_model(target_id)
         store.mark_loaded(target_id, pin=req.pin)
         svc.log_event(f"Loaded model into memory: {target_id}")
+        audit_emit(
+            "load",
+            outcome="success",
+            package_id=target_id,
+            model=target_id,
+            status=200,
+            home=store.root,
+        )
         return {
             "ok": True,
             "loaded": store.read_state().get("loaded", []),
@@ -918,6 +1148,8 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
 
     @app.post("/v1/unload")
     def unload(req: UnloadBody = UnloadBody()) -> dict[str, Any]:
+        from pantry.audit import emit as audit_emit
+
         target_id = req.package_id or req.id
         if target_id:
             pkg = store.load_manifest(target_id)
@@ -930,11 +1162,28 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
                 target_id = pkg.id
             store.mark_unloaded(target_id)
             svc.log_event(f"Unloaded model from memory: {target_id}")
+            audit_emit(
+                "unload",
+                outcome="success",
+                package_id=target_id,
+                model=target_id,
+                status=200,
+                home=store.root,
+            )
         else:
             state = store.read_state()
             for pid in list(state.get("loaded", [])):
                 store.mark_unloaded(pid)
             svc.log_event("Unloaded all models from memory")
+            audit_emit(
+                "unload",
+                outcome="success",
+                package_id=None,
+                model="all",
+                status=200,
+                detail="unloaded_all",
+                home=store.root,
+            )
         svc.runtimes.unload(target_id)
         return {
             "ok": True,
@@ -1333,101 +1582,65 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
 
             try:
                 want_tools = bool(req.tools or req.tool_choice)
-                if not want_tools:
-                    async for piece in _locked_stream():
-                        if not piece:
-                            continue
-                        if first_token_time is None:
-                            first_token_time = time.time()
-                        assembled.append(piece)
-                        payload = {
-                            "id": cid,
-                            "object": "chat.completion.chunk",
-                            "created": created,
-                            "model": req.model,
-                            "choices": [
-                                {
-                                    "index": 0,
-                                    "delta": {"content": piece},
-                                    "finish_reason": None,
-                                }
-                            ],
-                        }
-                        yield f"data: {json.dumps(payload)}\n\n".encode()
-                else:
-                    async for piece in _locked_stream():
-                        if not piece:
-                            continue
-                        if first_token_time is None:
-                            first_token_time = time.time()
-                        assembled.append(piece)
+                # Always stream token deltas live. When tools are enabled we still
+                # emit content as it arrives (so the UI isn't stuck on a spinner);
+                # tool_calls are parsed and emitted once the stream completes.
+                async for piece in _locked_stream():
+                    if not piece:
+                        continue
+                    if first_token_time is None:
+                        first_token_time = time.time()
+                    assembled.append(piece)
+                    payload = {
+                        "id": cid,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": req.model,
+                        "choices": [
+                            {
+                                "index": 0,
+                                "delta": {"content": piece},
+                                "finish_reason": None,
+                            }
+                        ],
+                    }
+                    yield f"data: {json.dumps(payload)}\n\n".encode()
 
                 full_text = "".join(assembled)
-                tool_calls = _parse_tool_calls(full_text, tools=req.tools, tool_choice=req.tool_choice) if (req.tools or req.tool_choice) else None
+                tool_calls = (
+                    _parse_tool_calls(full_text, tools=req.tools, tool_choice=req.tool_choice)
+                    if want_tools
+                    else None
+                )
                 finish_reason = "tool_calls" if tool_calls else "stop"
 
-                if want_tools:
-                    from pantry.grammar import StrictToolCallGuard
-
-                    clean_content = StrictToolCallGuard.extract_clean_content(full_text, tool_calls) if tool_calls else full_text
-                    if tool_calls:
-                        if clean_content:
-                            payload = {
-                                "id": cid,
-                                "object": "chat.completion.chunk",
-                                "created": created,
-                                "model": req.model,
-                                "choices": [
-                                    {
-                                        "index": 0,
-                                        "delta": {"role": "assistant", "content": clean_content},
-                                        "finish_reason": None,
-                                    }
-                                ],
-                            }
-                            yield f"data: {json.dumps(payload)}\n\n".encode()
-
-                        delta_tool_calls = [
+                if want_tools and tool_calls:
+                    delta_tool_calls = [
+                        {
+                            "index": i,
+                            "id": tc["id"],
+                            "type": "function",
+                            "function": {
+                                "name": tc["function"]["name"],
+                                "arguments": tc["function"]["arguments"],
+                            },
+                        }
+                        for i, tc in enumerate(tool_calls)
+                    ]
+                    payload = {
+                        "id": cid,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": req.model,
+                        "choices": [
                             {
-                                "index": i,
-                                "id": tc["id"],
-                                "type": "function",
-                                "function": {
-                                    "name": tc["function"]["name"],
-                                    "arguments": tc["function"]["arguments"],
-                                },
+                                "index": 0,
+                                "delta": {"role": "assistant", "tool_calls": delta_tool_calls},
+                                "finish_reason": None,
                             }
-                            for i, tc in enumerate(tool_calls)
-                        ]
-                        payload = {
-                            "id": cid,
-                            "object": "chat.completion.chunk",
-                            "created": created,
-                            "model": req.model,
-                            "choices": [
-                                {
-                                    "index": 0,
-                                    "delta": {"role": "assistant", "tool_calls": delta_tool_calls},
-                                    "finish_reason": None,
-                                }
-                            ],
-                        }
-                        yield f"data: {json.dumps(payload)}\n\n".encode()
-                    else:
-                        payload = {
-                            "id": cid,
-                            "object": "chat.completion.chunk",
-                            "created": created,
-                            "model": req.model,
-                            "choices": [
-                                {
-                                    "index": 0,
-                                    "delta": {"role": "assistant", "content": clean_content},
-                                    "finish_reason": None,
-                                }
-                            ],
-                        }
-                        yield f"data: {json.dumps(payload)}\n\n".encode()
+                        ],
+                    }
+                    yield f"data: {json.dumps(payload)}\n\n".encode()
 
                 usage = stream_usage if stream_usage else _estimate_usage(pkg, req.messages, full_text)
                 cached_tokens = 0

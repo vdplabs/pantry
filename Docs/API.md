@@ -64,14 +64,25 @@ Resets session token counters (`prompt_tokens`, `completion_tokens`, `requests`)
 
 See [Memory.md](Memory.md) for the watchdog and `GET /v1/memory` / `POST /v1/memory/clear`.
 
+### `GET /v1/audit`
+
+Metadata-only audit trail (who / model / when / resolve / policy). **Never** includes prompts or completions. See [Audit.md](Audit.md).
+
+Query: `?limit=50` (max 1000).
+
+### `GET /v1/policy`
+
+Active governance allowlist status. See [Governance.md](Governance.md).
+
 ### `GET /v1/models`
 
 OpenAI-style list. By default:
 
 - Omits echo / demo packages (`runtime.primary` contains `echo`, `family` contains `demo`, or `listable: false`)
-- One preferred id per package (first alias, else package id)
+- One preferred id per package (first alias, else a humanized package id — e.g. `local.qwen2.5-32b-instruct-4bit.standard.v1` → `qwen2.5-32b-instruct-4bit`)
+- Full package id always available as `package_id` (and via `?all_ids=1`)
 - Includes unpulled listable packs (`weights_ready: false`)
-- Each row includes `role` and `modalities`
+- Each row includes `role`, `modalities`, and `label` (same as preferred `id`)
 
 Query flags:
 

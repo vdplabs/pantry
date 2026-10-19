@@ -103,7 +103,9 @@ const defaultState: AppState = {
   isStreaming: false,
   apiUrl: 'http://127.0.0.1:18787',
   generations: [],
-  enabledToolIds: ['fetch_weather', 'get_stock_price', 'calculate'],
+  // Off by default — enabling tools makes the server buffer the full
+  // completion before emitting SSE (tool-call parse needs the whole text).
+  enabledToolIds: [],
   customToolsJson: '',
   theme: (typeof window !== 'undefined' && (localStorage.getItem('pantry_theme') as 'dark' | 'light')) || 'dark',
 };

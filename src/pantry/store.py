@@ -91,11 +91,23 @@ class PackageStore:
         return recipe
 
     def materialize_package(self, package_id: str, dest_dir: Path | None = None) -> Path:
+        from pantry.policy import PolicyDenied, assert_package_allowed
         from pantry.recipe import RecipeAssembler
 
         recipe = self.load_recipe(package_id)
         if recipe is None:
             raise FileNotFoundError(f"no recipe.json found for package {package_id}")
+        man = self.load_manifest(package_id)
+        if man is not None:
+            try:
+                assert_package_allowed(
+                    man,
+                    recipe_sha256=recipe.content_digest(),
+                    home=self.root,
+                    store=self,
+                )
+            except PolicyDenied:
+                raise
         target = dest_dir or self.weights_dir(package_id)
         RecipeAssembler.materialize_recipe(recipe, target, self.cas)
         return target
@@ -197,6 +209,18 @@ class PackageStore:
                     raise ValueError(
                         f"blob hash mismatch for {blob.path}: manifest={blob.sha256} got={digest}"
                     )
+        # Governance packs ship signed policy + trust keys alongside the manifest.
+        dest = self.package_dir(manifest.id)
+        for sub in ("policy", "trust"):
+            src_sub = src_dir / sub
+            if src_sub.is_dir():
+                dst_sub = dest / sub
+                if dst_sub.exists():
+                    shutil.rmtree(dst_sub)
+                shutil.copytree(src_sub, dst_sub)
+        readme = src_dir / "README.md"
+        if readme.is_file():
+            shutil.copyfile(readme, dest / "README.md")
         return manifest
 
     def seed_from_catalog(self, catalog_dir: Path, overwrite: bool = False) -> list[str]:

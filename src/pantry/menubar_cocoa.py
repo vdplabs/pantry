@@ -43,7 +43,7 @@ from WebKit import WKWebView, WKWebViewConfiguration
 
 from pantry.menubar import _pids_on_port, _stop_serve
 
-POPOVER_W, POPOVER_H = 380, 560
+POPOVER_W, POPOVER_H = 392, 420  # initial; HTML reports true content height
 
 
 class _Bridge(NSObject):
@@ -95,16 +95,21 @@ class _NavDelegate(NSObject):
 
 
 def _title_for_body(body: Any) -> str:
+    """Compact status-item title: busy/pressure glyphs, else live-model count."""
     if not isinstance(body, dict):
         return "P·"
     mem = body.get("memory") if isinstance(body.get("memory"), dict) else {}
     pressure = str(mem.get("pressure") or "ok")
-    if body.get("loading") or body.get("status") == "loading":
+    if body.get("loading") or body.get("activity") or body.get("status") == "loading":
         return "P…"
     if pressure == "critical":
         return "P!!"
     if pressure == "elevated":
         return "P!"
+    loaded = body.get("loaded")
+    n = len(loaded) if isinstance(loaded, list) else 0
+    if n > 0:
+        return f"P·{n}" if n < 10 else "P·9+"
     return "P"
 
 
@@ -131,6 +136,7 @@ class PantryBar(NSObject):
         button = self.statusItem.button()
         if button is not None:
             button.setTitle_("P")
+            button.setToolTip_("pantry — local model host")
             button.setTarget_(self)
             button.setAction_("togglePopover:")
 

@@ -383,12 +383,12 @@ export default function ModelsPage() {
                         }}
                       />
                       <h3 style={{ fontSize: 14, fontWeight: 700, color: 'var(--text-primary)', margin: 0 }}>
-                        {model.id}
+                        {model.label || model.alias || model.aliases?.[0] || model.id}
                       </h3>
                     </div>
-                    {model.alias && (
+                    {model.package_id && model.package_id !== (model.label || model.id) && (
                       <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 2 }}>
-                        Alias: <code style={{ color: 'var(--accent-primary)' }}>{model.alias}</code>
+                        Package: <code style={{ color: 'var(--accent-primary)' }}>{model.package_id}</code>
                       </div>
                     )}
                   </div>

@@ -169,6 +169,24 @@ def resolve(
     else:
         candidates = fit
 
+    # Enterprise governance: drop packages not on the signed allowlist (fail-open if inactive).
+    from pantry.policy import package_allowed
+
+    home = getattr(store, "root", None) if store is not None else None
+    policy_filtered = [
+        p
+        for p in candidates
+        if package_allowed(p, home=home, store=store)
+    ]
+    if not policy_filtered and candidates:
+        raise ResolveError(
+            "policy denied all resolve candidates "
+            f"(checked {[p.id for p in candidates[:8]]}"
+            f"{'…' if len(candidates) > 8 else ''})"
+        )
+    if policy_filtered:
+        candidates = policy_filtered
+
     # Multi-dimensional sorting: Real runtimes > Ready > Listable > Task Intent Score > Comfort RAM > Eval Score
     device_info = get_apple_silicon_device_info()
     chip_name = device_info.get("device_name")
@@ -369,9 +387,11 @@ def find_by_model_string(
     *,
     is_ready: ReadyFn | None = None,
 ) -> PackageManifest | None:
+    from pantry.models_api import short_model_label
+
     key = model.strip()
     for p in packages:
-        if p.id == key or key in p.aliases:
+        if p.id == key or key in p.aliases or short_model_label(p) == key:
             return p
 
     soft = {

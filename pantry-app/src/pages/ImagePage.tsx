@@ -429,8 +429,8 @@ export default function ImagePage() {
             >
               {imageModels.length > 0 ? (
                 imageModels.map(m => (
-                  <option key={m.id} value={m.id}>
-                    {m.id} {m.quality_tier ? `(${m.quality_tier})` : ''}
+                  <option key={m.package_id || m.id} value={m.id}>
+                    {(m.label || m.aliases?.[0] || m.id)}{m.quality_tier ? ` (${m.quality_tier})` : ''}
                   </option>
                 ))
               ) : (

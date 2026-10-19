@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ctypes
+import hashlib
 import json
 import os
 import shutil
@@ -129,6 +130,35 @@ class PackageRecipe:
             "dedup_ratio": self.dedup_ratio,
             "files": [f.to_dict() for f in self.files],
         }
+
+    def content_payload(self) -> dict[str, Any]:
+        """Canonical identity payload for policy hashing (order-stable file/chunk digests)."""
+        files_sorted = sorted(self.files, key=lambda f: f.path)
+        return {
+            "package_id": self.package_id,
+            "files": [
+                {
+                    "path": f.path,
+                    "total_bytes": f.total_bytes,
+                    "chunks": [
+                        {
+                            "offset": c.offset,
+                            "length": c.length,
+                            "sha256": c.sha256,
+                        }
+                        for c in sorted(f.chunks, key=lambda ch: (ch.offset, ch.sha256))
+                    ],
+                }
+                for f in files_sorted
+            ],
+        }
+
+    def content_digest(self) -> str:
+        """SHA-256 hex of the canonical recipe content (shared with enterprise policy)."""
+        raw = json.dumps(self.content_payload(), sort_keys=True, separators=(",", ":")).encode(
+            "utf-8"
+        )
+        return hashlib.sha256(raw).hexdigest()
 
     def to_json(self, indent: int = 2) -> str:
         return json.dumps(self.to_dict(), indent=indent) + "\n"

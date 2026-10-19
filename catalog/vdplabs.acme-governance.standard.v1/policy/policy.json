@@ -1,0 +1,23 @@
+{
+  "expires_at": null,
+  "issued_at": "2026-10-16T00:00:00Z",
+  "issuer": "acme-corp",
+  "mode": "allowlist",
+  "packages": [
+    {
+      "blob_sha256": [],
+      "family": "demo",
+      "package_id": "vdplabs.demo-chat.compact.v1",
+      "recipe_sha256": "abd4e4eada1b4d22b62be0c414e9cfe8b74b809380898f3d154bebe24012a981",
+      "version": "compact.v1"
+    },
+    {
+      "blob_sha256": [],
+      "family": "demo",
+      "package_id": "vdplabs.demo-chat.standard.v1",
+      "recipe_sha256": "618b0fb025eece19eebb01c7a5edda9a8c7e437f5bbb242dc0be5b919bebaca9",
+      "version": "standard.v1"
+    }
+  ],
+  "version": 1
+}

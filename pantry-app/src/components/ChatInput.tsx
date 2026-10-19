@@ -20,6 +20,7 @@ import { useApp } from '@/context/AppContext';
 import type { MessageContent } from '@/types';
 import { extractTextFromPdf } from '@/utils/pdfExtractor';
 import { PRESET_TOOLS } from '@/utils/tools';
+import { formatContext, modelLabel, sortModelsForPicker } from '@/utils/modelLabel';
 
 interface Props {
   placeholder?: string;
@@ -88,14 +89,23 @@ export default function ChatInput({ placeholder, onSend, autoFocus, disabled }: 
   const [activePromptId, setActivePromptId] = useState('default');
   const [inputValue, setInputValue] = useState('');
 
-  const currentModel = state.models.find(m => m.id === state.model || (m.aliases || []).includes(state.model)) || state.models[0];
-  
+  const currentModel = state.models.find(m =>
+    m.id === state.model ||
+    m.package_id === state.model ||
+    m.label === state.model ||
+    (m.aliases || []).includes(state.model)
+  ) || state.models[0];
+
   const chatModels = state.models.filter(m =>
-    (m.modalities || []).some(mod => mod.toLowerCase().includes('text') || mod.toLowerCase().includes('chat')) ||
-    (m.role || '').toLowerCase().includes('chat') ||
-    (m.role || '').toLowerCase().includes('reasoning')
+    m.weights_ready !== false && (
+      (m.modalities || []).some(mod => mod.toLowerCase().includes('text') || mod.toLowerCase().includes('chat')) ||
+      (m.role || '').toLowerCase().includes('chat') ||
+      (m.role || '').toLowerCase().includes('reasoning') ||
+      (m.role || '').toLowerCase().includes('code') ||
+      (m.role || '').toLowerCase().includes('coding')
+    )
   );
-  const displayModels = chatModels.length > 0 ? chatModels : state.models;
+  const displayModels = sortModelsForPicker(chatModels.length > 0 ? chatModels : state.models.filter(m => m.weights_ready !== false));
 
   const isVisionModel = (currentModel?.modalities || []).some(m => m.toLowerCase().includes('vision') || m.toLowerCase().includes('image')) ||
     (currentModel?.role || '').toLowerCase().includes('vision') ||
@@ -427,7 +437,7 @@ export default function ChatInput({ placeholder, onSend, autoFocus, disabled }: 
                 title="Select Active Chat Model"
               >
                 <span className="model-ready-dot" />
-                <span className="composer-model-name-label">{currentModel?.id || state.model || 'Select Model'}</span>
+                <span className="composer-model-name-label">{modelLabel(currentModel) || state.model || 'Select Model'}</span>
                 {currentModel?.quality_tier && (
                   <span className="spec-badge">{currentModel.quality_tier}</span>
                 )}
@@ -437,32 +447,37 @@ export default function ChatInput({ placeholder, onSend, autoFocus, disabled }: 
               {showModelDropdown && (
                 <div className="composer-popup-menu composer-model-dropdown">
                   <div className="composer-popup-header">
-                    <span>Available Chat Models</span>
-                    <span className="composer-popup-count">{displayModels.length} models</span>
+                    <span>Chat models</span>
+                    <span className="composer-popup-count">{displayModels.length}</span>
                   </div>
                   <div className="composer-popup-list">
                     {displayModels.map(m => {
-                      const isSelected = m.id === state.model || (m.aliases || []).includes(state.model);
+                      const label = modelLabel(m);
+                      const isSelected =
+                        m.id === state.model ||
+                        m.package_id === state.model ||
+                        label === state.model ||
+                        (m.aliases || []).includes(state.model);
                       return (
                         <div
-                          key={m.id}
+                          key={m.package_id || m.id}
                           onClick={() => {
                             setModel(m.id);
                             setShowModelDropdown(false);
                           }}
                           className={`composer-model-option ${isSelected ? 'selected' : ''}`}
+                          title={m.package_id && m.package_id !== label ? m.package_id : undefined}
                         >
                           <div className="composer-model-option-top">
                             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                               <span className={`model-ready-dot ${isSelected ? 'online' : 'dim'}`} />
-                              <span className="composer-model-option-title">{m.id}</span>
+                              <span className="composer-model-option-title">{label}</span>
                             </div>
                             <span className="spec-badge">{m.quality_tier || 'standard'}</span>
                           </div>
                           <div className="composer-model-option-sub">
-                            <span>Context: {m.context_max || 4096} tokens</span>
-                            <span>•</span>
-                            <span>Family: {m.family || 'general'}</span>
+                            <span>{formatContext(m.context_max)} ctx</span>
+                            {m.family ? <><span>·</span><span>{m.family}</span></> : null}
                           </div>
                         </div>
                       );

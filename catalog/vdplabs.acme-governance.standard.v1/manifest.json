@@ -1,0 +1,30 @@
+{
+  "id": "vdplabs.acme-governance.standard.v1",
+  "title": "Acme Corp Governance Pack",
+  "family": "acme-governance",
+  "role": "governance",
+  "params_b": 0,
+  "quality_tier": "standard",
+  "quant_method": "none",
+  "ram_gb_min": 0,
+  "ram_gb_comfortable": 0,
+  "modalities": [
+    "governance"
+  ],
+  "context_max": 0,
+  "license": "proprietary",
+  "aliases": [
+    "acme-governance"
+  ],
+  "listable": false,
+  "runtime": {
+    "primary": "none"
+  },
+  "eval": {
+    "suite_id": "governance-policy-v1",
+    "score": 1.0,
+    "notes": "Signed allowlist of approved package content hashes."
+  },
+  "blobs": [],
+  "system_preamble": ""
+}

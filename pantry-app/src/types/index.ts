@@ -1,6 +1,9 @@
 export interface ModelInfo {
   id: string;
+  /** Short display name from the API (alias or humanized package id). */
+  label?: string;
   alias?: string;
+  package_id?: string;
   modalities: string[];
   aliases: string[];
   runtime: string;
@@ -13,6 +16,8 @@ export interface ModelInfo {
   draft_package_id?: string;
   family?: string;
   quality_tier?: string;
+  params_b?: number;
+  ram_gb_comfortable?: number;
 }
 
 export interface AdapterInfo {

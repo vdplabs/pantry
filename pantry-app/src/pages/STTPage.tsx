@@ -341,8 +341,8 @@ export default function STTPage() {
               className="gen-select"
             >
               {sttModels.map(m => (
-                <option key={m.id} value={m.id}>
-                  {m.alias || m.id} {m.size_gb ? `(${m.size_gb}GB)` : ''}
+                <option key={m.package_id || m.id} value={m.id}>
+                  {(m.label || m.alias || m.aliases?.[0] || m.id)}{m.size_gb ? ` (${m.size_gb}GB)` : ''}
                 </option>
               ))}
               <option value="whisper-tiny">whisper-tiny (Fastest)</option>
