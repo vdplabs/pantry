@@ -7,6 +7,8 @@ Enterprise operators can ship a **governance pack** that delivers a signed allow
 - **Fail-open** when no valid active policy is present (OSS behavior unchanged).
 - Identity is by **content hash** (recipe root digest and/or blob digests), never by name alone.
 - Optional extra: `pip install 'pantry[governance]'` (PyNaCl). If a policy file exists but PyNaCl is missing, Pantry logs a warning and stays fail-open unless `PANTRY_POLICY_STRICT=1`.
+- `PANTRY_POLICY_STRICT=1` — tampered/unverifiable active policy is a hard error (no fail-open).
+- `PANTRY_POLICY_REQUIRE=1` — refuse model resolve/pull/load until a verified policy is active (fail-closed host).
 
 ## Pack layout
 

@@ -2,6 +2,79 @@
 
 Default base URL: `http://127.0.0.1:18787`.
 
+`pantry serve` also binds a Unix domain socket at `$PANTRY_HOME/pantry.sock` (override with `--uds` / `--socket`; disable with `--socket none`). CLI clients prefer the UDS when present.
+
+## Authentication
+
+Auth is **off** by default (local loopback). Set `PANTRY_API_KEY` or pass `pantry serve --api-key …` to require a key on API routes:
+
+```bash
+PANTRY_API_KEY=dev-secret pantry serve
+# or
+pantry serve --api-key dev-secret
+```
+
+Clients send the same value as:
+
+- `Authorization: Bearer <key>`
+- `X-API-Key: <key>`
+- `?api_key=` query (convenience for EventSource; avoid on shared LANs)
+
+Public without a key: `/`, `/dashboard`, `/fonts`, `/favicon`, `/v1/health`.  
+`GET /v1/health` reports `"auth_required": true|false`.
+
+**UI:**
+
+- Web dashboard (`/dashboard`): key icon (top right) stores the key in browser `localStorage` and attaches it to `/v1/*` fetches.
+- `pantry-app` Settings → “API key” → Save Changes (same `localStorage` key `pantry_api_key`).
+
+**OpenAI SDK:**
+
+```python
+from openai import OpenAI
+client = OpenAI(
+    base_url="http://127.0.0.1:18787/v1",
+    api_key=os.environ.get("PANTRY_API_KEY", "not-needed"),
+)
+```
+
+## MCP (optional)
+
+`pantry mcp` is a **stdio MCP proxy** to a running daemon. It does not load models itself; tool calls become HTTP to Pantry.
+
+```bash
+# From a source checkout (until PyPI ships the extra):
+pip install -e '.[mcp]'
+PANTRY_API_KEY=dev-secret pantry mcp   # waits on stdin/stdout for an MCP host
+```
+
+| Tool | HTTP |
+| --- | --- |
+| `pantry_health` | `GET /v1/health` |
+| `pantry_list_models` | `GET /v1/models` |
+| `pantry_resolve` | `POST /v1/resolve` |
+| `pantry_chat` | `POST /v1/chat/completions` (non-streaming) |
+
+Example MCP host config:
+
+```json
+{
+  "mcpServers": {
+    "pantry": {
+      "command": "/path/to/venv/bin/pantry",
+      "args": ["mcp"],
+      "env": {
+        "PANTRY_API_KEY": "dev-secret",
+        "PANTRY_HOST": "127.0.0.1",
+        "PANTRY_PORT": "18787"
+      }
+    }
+  }
+}
+```
+
+Env: `PANTRY_API_URL` (full base URL) overrides host/port. See also [Install.md](Install.md) optional extras.
+
 ## HTTP
 
 ### `GET /dashboard`

@@ -377,3 +377,12 @@ def test_name_alone_insufficient(tmp_path):
     )
     with pytest.raises(PolicyDenied, match="no recipe_sha256 or blob_sha256"):
         assert_package_allowed(man, home=home)
+
+
+def test_policy_require_denies_without_active_policy(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    home.mkdir()
+    monkeypatch.setenv("PANTRY_POLICY_REQUIRE", "1")
+    man = _pkg(id="pkg.a")
+    with pytest.raises(PolicyDenied, match="PANTRY_POLICY_REQUIRE"):
+        assert_package_allowed(man, home=home)

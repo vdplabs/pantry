@@ -1165,12 +1165,13 @@ class RuntimeHub:
         self.worker_isolation = worker_isolation
         self.echo = EchoRuntime()
         if worker_isolation:
-            from pantry.worker import IsolatedMLXRuntime
+            from pantry.worker import IsolatedCUDARuntime, IsolatedMLXRuntime
 
             self.mlx: Runtime = IsolatedMLXRuntime(store)
+            self.cuda: Runtime = IsolatedCUDARuntime(store)
         else:
             self.mlx = MLXRuntime(store)
-        self.cuda = CUDARuntime(store)
+            self.cuda = CUDARuntime(store)
         self._mflux_image: object | None = None
         self._mlx_vision: object | None = None
         self._whisper_audio: object | None = None

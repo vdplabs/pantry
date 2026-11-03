@@ -20,6 +20,17 @@ function getBaseUrl(): string {
   return localStorage.getItem('pantry_api_url') || import.meta.env.VITE_API_URL || 'http://127.0.0.1:18787';
 }
 
+function getApiKey(): string {
+  return localStorage.getItem('pantry_api_key') || '';
+}
+
+function authHeaders(extra?: Record<string, string>): HeadersInit {
+  const headers: Record<string, string> = { ...(extra || {}) };
+  const key = getApiKey();
+  if (key) headers['Authorization'] = `Bearer ${key}`;
+  return headers;
+}
+
 class ApiError extends Error {
   status: number;
   detail?: string;
@@ -45,104 +56,107 @@ async function handleResponse<T>(res: Response): Promise<T> {
   return res.json();
 }
 
+async function apiFetch<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const headers = authHeaders(
+    init.headers ? Object.fromEntries(new Headers(init.headers).entries()) : undefined,
+  );
+  const res = await fetch(`${getBaseUrl()}${url}`, { ...init, headers });
+  return handleResponse<T>(res);
+}
+
 const api = {
-  get: <T>(url: string) =>
-    fetch(`${getBaseUrl()}${url}`).then(handleResponse<T>),
+  get: <T>(url: string) => apiFetch<T>(url),
 
   post: <T>(url: string, body?: any) =>
-    fetch(`${getBaseUrl()}${url}`, {
+    apiFetch<T>(url, {
       method: 'POST',
       headers: body ? { 'Content-Type': 'application/json' } : {},
       body: body ? JSON.stringify(body) : undefined,
-    }).then(handleResponse<T>),
+    }),
 
   put: <T>(url: string, body?: any) =>
-    fetch(`${getBaseUrl()}${url}`, {
+    apiFetch<T>(url, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
-    }).then(handleResponse<T>),
+    }),
 
-  delete: <T>(url: string) =>
-    fetch(`${getBaseUrl()}${url}`, { method: 'DELETE' }).then(handleResponse<T>),
+  delete: <T>(url: string) => apiFetch<T>(url, { method: 'DELETE' }),
 
   // Models
-  listModels: () =>
-    fetch(`${getBaseUrl()}/v1/models`).then(handleResponse<{ data: ModelInfo[] }>),
+  listModels: () => apiFetch<{ data: ModelInfo[] }>('/v1/models'),
 
-  listModelsAll: () =>
-    fetch(`${getBaseUrl()}/v1/models?all_ids=1`).then(handleResponse<{ data: ModelInfo[] }>),
+  listModelsAll: () => apiFetch<{ data: ModelInfo[] }>('/v1/models?all_ids=1'),
 
   pullModel: (packageId: string) =>
-    fetch(`${getBaseUrl()}/v1/pull`, {
+    apiFetch('/v1/pull', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ package_id: packageId }),
-    }).then(handleResponse),
+    }),
 
   loadModel: (req: ModelLoadRequest) =>
-    fetch(`${getBaseUrl()}/v1/load`, {
+    apiFetch('/v1/load', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(req),
-    }).then(handleResponse),
+    }),
 
   unloadModel: (req: ModelLoadRequest) =>
-    fetch(`${getBaseUrl()}/v1/unload`, {
+    apiFetch('/v1/unload', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(req),
-    }).then(handleResponse),
+    }),
 
   resolve: (req: ResolveRequest) =>
-    fetch(`${getBaseUrl()}/v1/resolve`, {
+    apiFetch<ResolveResponse>('/v1/resolve', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(req),
-    }).then(handleResponse<ResolveResponse>),
+    }),
 
   // Packs & Intents
-  listIntentPacks: () =>
-    fetch(`${getBaseUrl()}/v1/packs/intents`).then(handleResponse<{ intents: any[] }>),
+  listIntentPacks: () => apiFetch<{ intents: any[] }>('/v1/packs/intents'),
 
   rebindPack: (alias: string, packageId: string, draftPackageId?: string) =>
-    fetch(`${getBaseUrl()}/v1/packs/rebind`, {
+    apiFetch<any>('/v1/packs/rebind', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ alias, package_id: packageId, draft_package_id: draftPackageId }),
-    }).then(handleResponse<any>),
+    }),
 
   renameIntentAlias: (oldAlias: string, newAlias: string) =>
-    fetch(`${getBaseUrl()}/v1/packs/rename-alias`, {
+    apiFetch<any>('/v1/packs/rename-alias', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ old_alias: oldAlias, new_alias: newAlias }),
-    }).then(handleResponse<any>),
+    }),
 
   setDraftModel: (targetPackageId: string, draftPackageId?: string) =>
-    fetch(`${getBaseUrl()}/v1/packs/set-draft`, {
+    apiFetch<any>('/v1/packs/set-draft', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ target_package_id: targetPackageId, draft_package_id: draftPackageId }),
-    }).then(handleResponse<any>),
+    }),
 
   // LoRA Adapters
   listAdapters: () =>
-    fetch(`${getBaseUrl()}/v1/adapters`).then(handleResponse<{ adapters: import('@/types').AdapterInfo[] }>),
+    apiFetch<{ adapters: import('@/types').AdapterInfo[] }>('/v1/adapters'),
 
   applyAdapter: (model: string, adapter: string, scale = 1.0) =>
-    fetch(`${getBaseUrl()}/v1/adapters/apply`, {
+    apiFetch<any>('/v1/adapters/apply', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, adapter, scale }),
-    }).then(handleResponse<any>),
+    }),
 
   unloadAdapter: (model: string, adapter?: string) =>
-    fetch(`${getBaseUrl()}/v1/adapters/unload`, {
+    apiFetch<any>('/v1/adapters/unload', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, adapter }),
-    }).then(handleResponse<any>),
+    }),
 
   // Chat
   chat: (messages: Message[], opts?: {
@@ -192,7 +206,7 @@ const api = {
 
     return fetch(`${getBaseUrl()}/v1/chat/completions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(body),
     });
   },
@@ -209,7 +223,7 @@ const api = {
   }) => {
     return fetch(`${getBaseUrl()}/v1/completions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         model: opts.model,
         prompt: opts.prompt,
@@ -235,7 +249,7 @@ const api = {
     adapters?: string[],
     adapter_scales?: number[],
   ) =>
-    fetch(`${getBaseUrl()}/v1/images/generations`, {
+    apiFetch<ImageGenerationResponse>('/v1/images/generations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -251,15 +265,15 @@ const api = {
         adapter_scales: adapter_scales && adapter_scales.length > 0 ? adapter_scales : undefined,
         response_format: 'b64_json',
       }),
-    }).then(handleResponse<ImageGenerationResponse>),
+    }),
 
   // Audio generation
   generateAudio: (prompt: string, model = 'music-compact', duration = 3.0) =>
-    fetch(`${getBaseUrl()}/v1/audio/generations`, {
+    apiFetch<AudioGenerationResponse>('/v1/audio/generations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, prompt, duration_seconds: duration, response_format: 'b64_json' }),
-    }).then(handleResponse<AudioGenerationResponse>),
+    }),
 
   // Transcription
   transcribe: (file: File, model = 'transcribe-compact', language?: string, responseFormat = 'verbose_json') => {
@@ -268,10 +282,10 @@ const api = {
     fd.append('model', model);
     fd.append('response_format', responseFormat);
     if (language) fd.append('language', language);
-    return fetch(`${getBaseUrl()}/v1/audio/transcriptions`, {
+    return apiFetch<TranscriptionResponse>('/v1/audio/transcriptions', {
       method: 'POST',
       body: fd,
-    }).then(handleResponse<TranscriptionResponse>);
+    });
   },
 
   // Translation (to English)
@@ -281,52 +295,80 @@ const api = {
     fd.append('model', model);
     fd.append('response_format', responseFormat);
     if (prompt) fd.append('prompt', prompt);
-    return fetch(`${getBaseUrl()}/v1/audio/translations`, {
+    return apiFetch<TranscriptionResponse>('/v1/audio/translations', {
       method: 'POST',
       body: fd,
-    }).then(handleResponse<TranscriptionResponse>);
+    });
   },
 
   // Embeddings
   embeddings: (input: string | string[], model = 'embed-compact') =>
-    fetch(`${getBaseUrl()}/v1/embeddings`, {
+    apiFetch<EmbeddingsResponse>('/v1/embeddings', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model, input, encoding_format: 'float' }),
-    }).then(handleResponse<EmbeddingsResponse>),
+    }),
 
   // System
   health: () =>
-    fetch(`${getBaseUrl()}/v1/health`).then(handleResponse<HealthResponse>),
+    apiFetch<HealthResponse>('/v1/health'),
 
   stats: () =>
-    fetch(`${getBaseUrl()}/v1/monitor/stats`).then(handleResponse<MonitorStats>),
+    apiFetch<MonitorStats>('/v1/monitor/stats'),
 
   storage: () =>
-    fetch(`${getBaseUrl()}/v1/storage`).then(handleResponse<StorageInfo>),
+    apiFetch<StorageInfo>('/v1/storage'),
 
   prune: (dryRun = false) =>
-    fetch(`${getBaseUrl()}/v1/storage/prune`, {
+    apiFetch('/v1/storage/prune', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ dry_run: dryRun }),
-    }).then(handleResponse),
+    }),
 
   monitorReset: () =>
-    fetch(`${getBaseUrl()}/v1/monitor/reset`, { method: 'POST' }).then(handleResponse),
+    apiFetch('/v1/monitor/reset', { method: 'POST' }),
 
   memory: () =>
-    fetch(`${getBaseUrl()}/v1/memory`).then(handleResponse),
+    apiFetch('/v1/memory'),
 
   clearMemory: () =>
-    fetch(`${getBaseUrl()}/v1/memory/clear`, { method: 'POST' }).then(handleResponse),
+    apiFetch('/v1/memory/clear', { method: 'POST' }),
 
   unloadAll: () =>
-    fetch(`${getBaseUrl()}/v1/models/unload`, { method: 'POST' }).then(handleResponse),
+    apiFetch('/v1/models/unload', { method: 'POST' }),
 
   metricRows: () =>
-    fetch(`${getBaseUrl()}/v1/monitor/metric-rows`).then(handleResponse<{ rows: MetricRow[] }>),
+    apiFetch<{ rows: MetricRow[] }>('/v1/monitor/metric-rows'),
+
+  generateVideo: (prompt: string, model = 'video-compact', opts?: {
+    seconds?: number;
+    size?: string;
+    fps?: number;
+    seed?: number;
+  }) =>
+    apiFetch<any>('/v1/video/generations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        prompt,
+        seconds: opts?.seconds ?? 2,
+        size: opts?.size ?? '512x320',
+        fps: opts?.fps,
+        seed: opts?.seed,
+        response_format: 'b64_json',
+      }),
+    }),
+
+  getPolicy: () => apiFetch<any>('/v1/policy'),
+
+  getAudit: (limit = 50) => apiFetch<any>(`/v1/audit?limit=${limit}`),
+
+  deactivatePolicy: () =>
+    apiFetch<any>('/v1/policy/deactivate', { method: 'POST' }),
 };
+
 
 export default api;
 export { ApiError };

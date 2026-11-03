@@ -11,6 +11,8 @@ import ImagePage from '@/pages/ImagePage';
 import MusicPage from '@/pages/MusicPage';
 import STTPage from '@/pages/STTPage';
 import SettingsPage from '@/pages/SettingsPage';
+import VideoPage from '@/pages/VideoPage';
+import GovernancePage from '@/pages/GovernancePage';
 import api from '@/services/api';
 
 const TAB_MAP: Record<string, string> = {
@@ -21,8 +23,10 @@ const TAB_MAP: Record<string, string> = {
   generate: 'code',
   image: 'image',
   music: 'music',
+  video: 'video',
   stt: 'stt',
   models: 'models',
+  governance: 'governance',
   settings: 'settings',
 };
 
@@ -77,13 +81,13 @@ function AppContentInner() {
     let target: string | null = null;
     if (state.activeTab === 'chat') {
       target = activeConversationId ? `/chat/${activeConversationId}` : '/chat';
-    } else if (['code', 'image', 'music', 'stt'].includes(state.activeTab)) {
+    } else if (['code', 'image', 'music', 'video', 'stt'].includes(state.activeTab)) {
       if (params.id) {
         target = `/${state.activeTab}/${params.id}`;
       } else {
         target = `/${state.activeTab}`;
       }
-    } else if (['models', 'settings'].includes(state.activeTab)) {
+    } else if (['models', 'settings', 'governance'].includes(state.activeTab)) {
       target = `/${state.activeTab}`;
     }
     if (target && navTargetRef.current !== target) {
@@ -98,8 +102,10 @@ function AppContentInner() {
       case 'code': return <GeneratePage />;
       case 'image': return <ImagePage />;
       case 'music': return <MusicPage />;
+      case 'video': return <VideoPage />;
       case 'stt': return <STTPage />;
       case 'models': return <ModelsPage />;
+      case 'governance': return <GovernancePage />;
       case 'settings': return <SettingsPage />;
       default: return <ChatPage />;
     }

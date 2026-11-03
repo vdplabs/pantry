@@ -160,7 +160,22 @@ def active_sig_path(home: Path | None = None) -> Path:
 
 
 def policy_strict() -> bool:
+    """Treat unverifiable/tampered policy as hard failure (no fail-open)."""
     return os.environ.get("PANTRY_POLICY_STRICT", "").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+def policy_require() -> bool:
+    """Fail closed when no active verified policy is present.
+
+    Set ``PANTRY_POLICY_REQUIRE=1`` so resolve/pull/load refuse all model packs
+    until a signed governance policy is activated (OSS hardening for locked-down hosts).
+    """
+    return os.environ.get("PANTRY_POLICY_REQUIRE", "").strip().lower() in {
         "1",
         "true",
         "yes",
@@ -396,6 +411,28 @@ def assert_package_allowed(
 
     doc = load_active_policy(home)
     if doc is None:
+        if policy_require():
+            set_policy_decision("deny")
+            msg = (
+                f"package {manifest.id} blocked: PANTRY_POLICY_REQUIRE=1 but no "
+                "verified active governance policy"
+            )
+            if audit:
+                try:
+                    audit_emit(
+                        "policy",
+                        outcome="denied",
+                        package_id=manifest.id,
+                        model=manifest.id,
+                        policy="deny",
+                        status=403,
+                        detail=msg,
+                        home=home if isinstance(home, Path) else None,
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
+            _bump_deny()
+            raise PolicyDenied(msg, package_id=manifest.id)
         set_policy_decision("inactive")
         return
 

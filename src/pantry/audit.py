@@ -85,6 +85,9 @@ class AuditEvent:
     client: str | None = None
     request_id: str | None = None
     detail: str | None = None
+    recipe_sha256: str | None = None
+    policy_issuer: str | None = None
+    policy_version: int | None = None
     host: str = field(default_factory=lambda: socket.gethostname())
 
     def to_dict(self) -> dict[str, Any]:
@@ -240,6 +243,43 @@ def _ship_siem(line: str) -> None:
     logger.warning("unknown PANTRY_AUDIT_SIEM=%s (use off|syslog|json)", mode)
 
 
+def _enrich_provenance(
+    *,
+    package_id: str | None,
+    home: Path | None,
+    recipe_sha256: str | None,
+    policy_issuer: str | None,
+    policy_version: int | None,
+) -> tuple[str | None, str | None, int | None]:
+    """Best-effort recipe digest + active policy identity (never content)."""
+    digest = (recipe_sha256 or "").strip().lower() or None
+    issuer = policy_issuer
+    version = policy_version
+    root = home or default_home()
+    try:
+        from pantry.policy import load_active_policy
+
+        doc = load_active_policy(root)
+        if doc is not None:
+            if issuer is None:
+                issuer = doc.issuer or None
+            if version is None:
+                version = int(doc.version)
+    except Exception:  # noqa: BLE001
+        pass
+    if not digest and package_id:
+        try:
+            from pantry.store import PackageStore
+
+            store = PackageStore(root)
+            recipe = store.load_recipe(package_id)
+            if recipe is not None:
+                digest = recipe.content_digest()
+        except Exception:  # noqa: BLE001
+            pass
+    return digest, issuer, version
+
+
 def emit(
     action: str,
     *,
@@ -256,10 +296,21 @@ def emit(
     detail: str | None = None,
     home: Path | None = None,
     actor: str | None = None,
+    recipe_sha256: str | None = None,
+    policy_issuer: str | None = None,
+    policy_version: int | None = None,
 ) -> dict[str, Any] | None:
     """Append one metadata-only audit event. Returns the written record or None if disabled."""
     if not audit_enabled():
         return None
+
+    digest, issuer, version = _enrich_provenance(
+        package_id=package_id,
+        home=home,
+        recipe_sha256=recipe_sha256,
+        policy_issuer=policy_issuer,
+        policy_version=policy_version,
+    )
 
     event = AuditEvent(
         ts=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
@@ -278,6 +329,9 @@ def emit(
         client=_client_ctx.get(),
         request_id=_request_id_ctx.get(),
         detail=(detail[:240] if detail else None),
+        recipe_sha256=digest,
+        policy_issuer=issuer,
+        policy_version=version,
     )
     record = event.to_dict()
     # Hard guarantee: strip again after construction.

@@ -16,6 +16,8 @@ This is the operational companion to [Governance](Governance.md) and provisional
 | `policy` | `inactive` / `allow` / `deny` | Governance decision |
 | `resolve` | modality, quality, chosen package_id | Capability-resolution outcome (no prompts) |
 | `tokens_in` / `tokens_out` | integers | Counts only |
+| `recipe_sha256` | hex digest | Best-effort package content identity |
+| `policy_issuer` / `policy_version` | string / int | Active governance policy identity |
 | `status` / `duration_ms` / `outcome` | HTTP-ish metadata | Success / denied / error |
 
 **Never recorded:** prompts, messages, completions, images, audio, embeddings, KV-cache, request/response bodies.

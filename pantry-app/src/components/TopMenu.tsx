@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   FiSettings, FiZap,
   FiMessageSquare, FiCode, FiImage, FiMusic, FiMic, FiBox, FiCheckCircle, FiAlertCircle,
-  FiSun, FiMoon
+  FiSun, FiMoon, FiFilm, FiShield
 } from 'react-icons/fi';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useApp } from '@/context/AppContext';
@@ -12,9 +12,11 @@ const navItems = [
   { id: 'chat', icon: FiMessageSquare, label: 'Chat' },
   { id: 'code', icon: FiCode, label: 'Code & FIM' },
   { id: 'image', icon: FiImage, label: 'Image' },
+  { id: 'video', icon: FiFilm, label: 'Video' },
   { id: 'music', icon: FiMusic, label: 'Music' },
   { id: 'stt', icon: FiMic, label: 'Audio & STT' },
   { id: 'models', icon: FiBox, label: 'Models' },
+  { id: 'governance', icon: FiShield, label: 'Governance' },
 ];
 
 export default function TopMenu() {

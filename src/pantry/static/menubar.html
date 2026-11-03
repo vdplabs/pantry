@@ -25,30 +25,44 @@
     --crit-soft: rgba(255, 59, 48, 0.14);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
     --radius: 10px;
-    --font: "Prism Nocturne Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    --font: "Murecho", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
     --mono: "SF Mono", ui-monospace, Menlo, monospace;
   }
 
   @font-face {
-    font-family: "Prism Nocturne Sans";
+    font-family: "Murecho";
     font-style: normal;
     font-weight: 300;
     font-display: swap;
-    src: url("fonts/prism-nocturne-sans-light-spaced.ttf") format("truetype");
+    src: url("fonts/Murecho-Light.ttf") format("truetype");
   }
   @font-face {
-    font-family: "Prism Nocturne Sans";
+    font-family: "Murecho";
     font-style: normal;
     font-weight: 400;
     font-display: swap;
-    src: url("fonts/prism-nocturne-sans-regular-spaced.ttf") format("truetype");
+    src: url("fonts/Murecho-Regular.ttf") format("truetype");
   }
   @font-face {
-    font-family: "Prism Nocturne Sans";
+    font-family: "Murecho";
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url("fonts/Murecho-Medium.ttf") format("truetype");
+  }
+  @font-face {
+    font-family: "Murecho";
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url("fonts/Murecho-SemiBold.ttf") format("truetype");
+  }
+  @font-face {
+    font-family: "Murecho";
     font-style: normal;
     font-weight: 700;
     font-display: swap;
-    src: url("fonts/prism-nocturne-sans-bold-spaced.ttf") format("truetype");
+    src: url("fonts/Murecho-Bold.ttf") format("truetype");
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -86,6 +100,7 @@
     overflow: hidden;
     height: auto;
     -webkit-font-smoothing: antialiased;
+    font-weight: 400;
   }
   body {
     width: 392px;
@@ -126,7 +141,7 @@
     width: 22px; height: 22px; border-radius: 6px;
     background: linear-gradient(145deg, #1d1d1f, #4a4a4e);
     color: #fff;
-    font-size: 12px; font-weight: 700;
+    font-size: 12px; font-weight: 500;
     display: grid; place-items: center;
     letter-spacing: -0.02em;
     box-shadow: var(--shadow);
@@ -136,12 +151,12 @@
   }
   .brand h1 {
     font-size: 15px;
-    font-weight: 650;
+    font-weight: 500;
     letter-spacing: -0.02em;
   }
   .status-pill {
     font-size: 11px;
-    font-weight: 560;
+    font-weight: 500;
     color: var(--sub);
     background: var(--hover);
     border-radius: 999px;
@@ -247,7 +262,7 @@
   .memdot.elevated { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-soft); }
   .memdot.critical { background: var(--crit); box-shadow: 0 0 0 3px var(--crit-soft); }
   .mem-top .main { flex: 1; min-width: 0; }
-  .mem-top .name { font-size: 12.5px; font-weight: 600; }
+  .mem-top .name { font-size: 12.5px; font-weight: 500; }
   .mem-top .sub { font-size: 11.5px; color: var(--sub); margin-top: 1px; }
   .meter {
     height: 4px;
@@ -286,7 +301,7 @@
     border-radius: 7px;
     padding: 4px 11px;
     font-size: 12px;
-    font-weight: 540;
+    font-weight: 500;
     font-family: inherit;
     cursor: pointer;
     transition: background 80ms ease, transform 80ms ease;
@@ -326,7 +341,7 @@
   }
   .section-title {
     font-size: 11px;
-    font-weight: 650;
+    font-weight: 500;
     letter-spacing: 0.04em;
     text-transform: uppercase;
     color: var(--sub);
@@ -335,7 +350,7 @@
     margin-left: 4px;
     font-variant-numeric: tabular-nums;
     color: var(--muted);
-    font-weight: 560;
+    font-weight: 500;
     letter-spacing: 0;
     text-transform: none;
   }
@@ -356,7 +371,7 @@
     border-radius: 999px;
     padding: 3px 9px;
     font-size: 11.5px;
-    font-weight: 540;
+    font-weight: 500;
     font-family: inherit;
     cursor: pointer;
   }
@@ -422,7 +437,7 @@
   .avatar {
     width: 32px; height: 32px; border-radius: 9px; flex: none;
     display: grid; place-items: center;
-    color: #fff; font-weight: 700; font-size: 13px;
+    color: #fff; font-weight: 500; font-size: 13px;
     position: relative;
     letter-spacing: -0.02em;
   }
@@ -445,7 +460,7 @@
   .row .main { flex: 1; min-width: 0; }
   .row .name {
     font-size: 13px;
-    font-weight: 600;
+    font-weight: 500;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -454,7 +469,7 @@
   .row .name .tag {
     margin-left: 6px;
     font-size: 10.5px;
-    font-weight: 600;
+    font-weight: 500;
     color: var(--ok);
     letter-spacing: 0.02em;
     text-transform: uppercase;
@@ -470,7 +485,7 @@
   .mod {
     display: inline-block;
     font-size: 10px;
-    font-weight: 600;
+    font-weight: 500;
     letter-spacing: 0.03em;
     text-transform: uppercase;
     color: var(--muted);
@@ -595,7 +610,7 @@
     margin: 0 auto 14px;
     border-radius: 10px;
   }
-  .offline h2 { font-size: 15px; font-weight: 650; margin-bottom: 6px; }
+  .offline h2 { font-size: 15px; font-weight: 500; margin-bottom: 6px; }
   .offline p { font-size: 12.5px; color: var(--sub); margin-bottom: 16px; line-height: 1.4; }
 </style>
 </head>

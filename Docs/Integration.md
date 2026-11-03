@@ -24,6 +24,17 @@ Step-by-step walkthrough showing how an **external client (native macOS applicat
 
 ---
 
+### Step 0: Optional API auth
+
+Auth is off by default. If the daemon was started with `PANTRY_API_KEY` / `--api-key`, every route except `/`, `/dashboard`, `/fonts`, `/favicon`, and `/v1/health` requires:
+
+```bash
+curl -s http://127.0.0.1:18787/v1/models \
+  -H "Authorization: Bearer $PANTRY_API_KEY"
+```
+
+`GET /v1/health` returns `"auth_required": true|false`. Dashboard and `pantry-app` Settings store the same key for browser clients. For agent hosts, prefer `pantry mcp` (see [API.md — MCP](API.md#mcp-optional)).
+
 ### Step 1: Health & Memory Telemetry Inspection
 
 Before scheduling workloads, an orchestrator or client queries Pantry’s system telemetry to verify daemon readiness and monitor unified memory pressure.
@@ -324,9 +335,10 @@ import os
 from openai import OpenAI
 
 # Point to Pantry host daemon
+# When pantry serve uses PANTRY_API_KEY, pass the same value (Bearer).
 client = OpenAI(
     base_url="http://127.0.0.1:18787/v1",
-    api_key="not-needed"  # Local loopback requires no auth
+    api_key=os.environ.get("PANTRY_API_KEY", "not-needed"),
 )
 
 # 1. Resolve capability dynamically or use alias directly

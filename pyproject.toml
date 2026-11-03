@@ -60,12 +60,13 @@ vlm = ["mlx-vlm>=0.1.0"]
 mlx_vlm = ["mlx-vlm>=0.1.0"]
 menubar = ["rumps>=0.4.0", "pyobjc-framework-WebKit>=10.0"]
 governance = ["pynacl>=1.5.0"]
+mcp = ["mcp>=1.1.0"]
 cuda = ["torch>=2.2.0", "transformers>=4.40.0", "accelerate>=0.30.0"]
 vllm = ["vllm>=0.6.0"]
 linux = ["psutil>=5.9.0", "torch>=2.2.0", "transformers>=4.40.0"]
 # Default Mac host setup: inference + menu bar (what `pantry serve` expects).
 mac = ["mlx>=0.22", "mlx-lm>=0.22", "rumps>=0.4.0"]
-all = ["mlx>=0.22", "mlx-lm>=0.22", "mlx-whisper>=0.4.0", "mflux>=0.19.0", "mlx-audiogen>=0.2.0", "rumps>=0.4.0", "pynacl>=1.5.0"]
+all = ["mlx>=0.22", "mlx-lm>=0.22", "mlx-whisper>=0.4.0", "mflux>=0.19.0", "mlx-audiogen>=0.2.0", "rumps>=0.4.0", "pynacl>=1.5.0", "mcp>=1.1.0"]
 
 [project.scripts]
 pantry = "pantry.cli:app"

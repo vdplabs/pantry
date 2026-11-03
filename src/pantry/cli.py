@@ -702,12 +702,22 @@ def serve(
     worker_isolation: bool = typer.Option(
         False,
         "--worker-isolation",
-        help="Run MLX in an isolated worker subprocess so unload can reclaim that process's Metal allocations",
+        help="Run MLX/CUDA chat in an isolated worker subprocess so unload can reclaim that process's GPU allocations",
+    ),
+    api_key: str | None = typer.Option(
+        None,
+        "--api-key",
+        envvar="PANTRY_API_KEY",
+        help="Require Bearer / X-API-Key auth on API routes (omit to leave open on loopback)",
     ),
 ) -> None:
     """Run localhost OpenAI-compatible HTTP server with dual TCP and UDS listeners."""
+    import os
     import threading
     import time
+
+    if api_key:
+        os.environ["PANTRY_API_KEY"] = api_key
 
     store = _store(home, data)
     cat = bundled_catalog_dir()
@@ -719,6 +729,10 @@ def serve(
     typer.echo(
         f"pantry serve http://{host}:{port}  home={store.root}  data={store.data_root}"
     )
+    if api_key or os.environ.get("PANTRY_API_KEY"):
+        typer.echo("API auth: enabled (PANTRY_API_KEY)")
+    else:
+        typer.echo("API auth: disabled (set PANTRY_API_KEY or --api-key to require keys)")
 
     import socket
 
@@ -931,6 +945,14 @@ catalog_app = typer.Typer(
 @catalog_app.command("update")
 def catalog_update_cmd(
     url: str | None = typer.Option(None, "--url", help="Override remote catalog URL"),
+    verify: bool = typer.Option(
+        False,
+        "--verify",
+        help="Require Ed25519 signature (index.json.sig + PANTRY_CATALOG_PUBKEY / trust/catalog.pub)",
+    ),
+    pubkey: Path | None = typer.Option(
+        None, "--pubkey", help="Path to catalog Ed25519 public key (.pub)"
+    ),
     home: Path | None = typer.Option(None, help="Override PANTRY_HOME"),
 ) -> None:
     """Synchronize package catalog manifests from a remote registry or GitHub."""
@@ -938,7 +960,12 @@ def catalog_update_cmd(
 
     store = _store(home)
     try:
-        res = sync_remote_catalog(store, url=url)
+        res = sync_remote_catalog(
+            store,
+            url=url,
+            verify=True if verify else None,
+            trust_pubkey=pubkey,
+        )
         typer.echo(json.dumps(res, indent=2))
     except CatalogSyncError as e:
         typer.secho(e.message, fg=typer.colors.RED, err=True)
@@ -2488,6 +2515,11 @@ def dashboard(
             webbrowser.open(url)
         except Exception:
             pass
+
+
+from pantry.mcp_server import register_cli as _register_mcp_cli
+
+_register_mcp_cli(app)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ import type { HealthResponse, StorageInfo } from '@/types';
 export default function SettingsPage() {
   const { state, setTheme, setTemperature, setMaxTokens, setSystemPrompt, setPreferSpeculative, setApiUrl: setContextApiUrl } = useApp();
   const [apiUrl, setApiUrl] = useState(state.apiUrl || 'http://127.0.0.1:18787');
+  const [apiKey, setApiKey] = useState(() => localStorage.getItem('pantry_api_key') || '');
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
@@ -41,6 +42,10 @@ export default function SettingsPage() {
     setTestingConnection(true);
     const start = performance.now();
     try {
+      // Persist draft key/url first so Ping uses what the form shows.
+      if (apiUrl.trim()) localStorage.setItem('pantry_api_url', apiUrl.trim());
+      if (apiKey.trim()) localStorage.setItem('pantry_api_key', apiKey.trim());
+      else localStorage.removeItem('pantry_api_key');
       const res = await api.health();
       const end = performance.now();
       setPingMs(Math.round(end - start));
@@ -51,7 +56,7 @@ export default function SettingsPage() {
     } finally {
       setTestingConnection(false);
     }
-  }, []);
+  }, [apiUrl, apiKey]);
 
   const checkStorage = useCallback(async () => {
     try {
@@ -96,13 +101,16 @@ export default function SettingsPage() {
     setPreferSpeculative(speculative);
     setContextApiUrl(apiUrl);
     localStorage.setItem('pantry_api_url', apiUrl);
+    if (apiKey.trim()) localStorage.setItem('pantry_api_key', apiKey.trim());
+    else localStorage.removeItem('pantry_api_key');
 
     setTimeout(() => {
       setSaving(false);
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 2500);
+      void checkConnection();
     }, 400);
-  }, [temp, maxTok, sysPrompt, speculative, apiUrl, setTemperature, setMaxTokens, setSystemPrompt, setPreferSpeculative, setContextApiUrl]);
+  }, [temp, maxTok, sysPrompt, speculative, apiUrl, apiKey, setTemperature, setMaxTokens, setSystemPrompt, setPreferSpeculative, setContextApiUrl, checkConnection]);
 
   return (
     <div className="settings-page" style={{ padding: '24px 32px', maxWidth: 1080, margin: '0 auto' }}>
@@ -165,6 +173,18 @@ export default function SettingsPage() {
               placeholder="http://127.0.0.1:18787"
               className="gen-select"
               style={{ padding: '8px 12px' }}
+            />
+            <label className="gen-label" style={{ marginBottom: 4, marginTop: 12 }}>
+              API key (optional — when pantry serve uses PANTRY_API_KEY)
+            </label>
+            <input
+              type="password"
+              value={apiKey}
+              onChange={e => setApiKey(e.target.value)}
+              placeholder="Bearer token / shared secret"
+              className="gen-select"
+              style={{ padding: '8px 12px' }}
+              autoComplete="off"
             />
           </div>
 

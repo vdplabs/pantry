@@ -473,6 +473,35 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
         allow_headers=["*"],
     )
 
+    from pantry.auth import (
+        auth_required,
+        configured_api_key,
+        extract_api_key,
+        is_public_path,
+        key_matches,
+    )
+
+    _api_key = configured_api_key()
+
+    @app.middleware("http")
+    async def api_key_auth(request: Request, call_next):  # type: ignore[no-untyped-def]
+        if _api_key and request.method.upper() != "OPTIONS":
+            if not is_public_path(request.url.path):
+                provided = extract_api_key(request)
+                if not key_matches(provided, _api_key):
+                    return JSONResponse(
+                        status_code=401,
+                        content={
+                            "error": {
+                                "type": "unauthorized",
+                                "message": "missing or invalid API key "
+                                "(set Authorization: Bearer <PANTRY_API_KEY> or X-API-Key)",
+                            }
+                        },
+                        headers={"WWW-Authenticate": "Bearer"},
+                    )
+        return await call_next(request)
+
     @app.middleware("http")
     async def audit_request_context(request: Request, call_next):  # type: ignore[no-untyped-def]
         """Bind actor/client metadata for audit events; never reads request/response bodies."""
@@ -573,6 +602,8 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
         except Exception:
             pass
 
+        from pantry.auth import auth_required
+
         return {
             "ok": True,
             "status": "loading" if is_loading else "ok",
@@ -584,6 +615,7 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
             "loaded": state.get("loaded", []),
             "home": str(store.root),
             "data": str(store.data_root),
+            "auth_required": auth_required(),
             "socket": str(store.socket_path) if store.socket_path.exists() else None,
             "shm": {
                 "dir": str(store.shm_dir),

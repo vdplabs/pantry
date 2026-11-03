@@ -4,10 +4,12 @@ Requires Python 3.11+. Supported on **macOS (Apple Silicon)** and **Linux (NVIDI
 
 ## macOS (Apple Silicon)
 
-### Homebrew (recommended on macOS)
+### Homebrew (optional)
+
+A Homebrew formula may be published under [vdplabs/homebrew-tap](https://github.com/vdplabs/homebrew-tap). **Availability can lag releases** — if `brew install pantry` is missing or outdated, use **pip** below (the supported install path for development).
 
 ```bash
-brew tap vdplabs/tap
+brew tap vdplabs/tap   # when the tap publishes pantry
 brew install pantry
 ```
 
@@ -18,8 +20,6 @@ pantry init
 pantry pull vdplabs.qwen25-0.5b.compact.v1
 pantry serve                  # HTTP + menu bar
 ```
-
-The formula lives in the separate tap: [vdplabs/homebrew-tap](https://github.com/vdplabs/homebrew-tap) (`brew tap vdplabs/tap`).
 
 ### pip (macOS Apple Silicon)
 
@@ -89,9 +89,20 @@ uv tool install --with torch --with transformers --with accelerate --with pynvml
 pantry init
 pantry pull vdplabs.qwen25-0.5b.compact.v1      # ~290 MB
 pantry pull vdplabs.qwen25-1.5b.standard.v1     # ~870 MB (draft pair)
-pantry serve                  # HTTP + menu bar (on macOS)
+pantry serve                  # HTTP + UDS + menu bar (on macOS)
 pantry serve --no-menubar     # HTTP only (default on headless/Linux)
+pantry serve --api-key "$PANTRY_API_KEY"   # optional shared-secret auth
 pantry dashboard              # Opens the Web System Monitor in your browser
+```
+
+### Optional extras
+
+```bash
+# From this repo (editable) — required until the next PyPI release ships the extras:
+pip install -e '.[governance]'   # Ed25519 policy + signed catalog verify
+pip install -e '.[mcp]'          # pantry mcp — stdio MCP tools (resolve/chat)
+# After PyPI publishes extras: pip install 'pantry[governance]' / 'pantry[mcp]'
+pantry catalog sync --verify     # require index.json.sig + trust pubkey
 ```
 
 ### External SSD (optional)

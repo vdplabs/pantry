@@ -52,10 +52,10 @@ The embedded hardware lookup table covers:
 
 ## Process model
 
-- **Install**: Homebrew (`brew tap vdplabs/tap && brew install pantry`), or `pip` / `uv` (`.[mac]` or `.[cuda]`).
+- **Install**: Prefer `pip` / `uv` (`.[mac]` or `.[cuda]`). An optional Homebrew formula may exist under `vdplabs/homebrew-tap` but often lags releases — see [Install.md](Install.md).
 - **Daemon**: `pantry serve` binds `127.0.0.1` by default (port `18787`). Managed at login via `pantry service install` on macOS.
 - **Library root**: metadata in `~/Library/Application Support/VDPPantry/` on macOS or `~/.local/share/VDPPantry/` on Linux (`PANTRY_HOME`); heavy blobs/weights in `PANTRY_DATA` / `PANTRY_BLOBS` when set (else same as home).
-- **IPC**: localhost HTTP first. Unix domain sockets or native IPC can come later; they are optimizations, not the adoption path.
+- **IPC**: localhost HTTP plus an optional Unix domain socket (`$PANTRY_HOME/pantry.sock`; disable with `--socket none`).
 
 ## Resolve and semantics
 
@@ -86,19 +86,26 @@ Planner hooks exist for speculative draft packages and future adapters; chat inf
 
 ## Process model & Worker Isolation
 
-- **Install**: Homebrew (`brew tap vdplabs/tap && brew install pantry`), or `pip` / `uv`.
+- **Install**: Prefer `pip` / `uv`; Homebrew is optional and may lag (see [Install.md](Install.md)).
 - **Daemon**: `pantry serve` binds `127.0.0.1` by default (port `18787`). Managed at login via `pantry service install`.
-- **Worker Isolation**: Pass `--worker-isolation` to run model graph evaluation in a child process. Unloading all packages terminates that worker so the operating system can reclaim its GPU driver allocations; the host daemon stays up.
+- **Worker Isolation**: Pass `--worker-isolation` to run MLX **and** CUDA model graph evaluation in a child process. Unloading all packages terminates that worker so the OS can reclaim GPU driver allocations; the host daemon stays up.
 
-## Scheduling (MVP)
+## Scheduling
 
-Completions take a process-wide asyncio lock (FIFO). A `priority=batch` flag exists for future work; today it does **not** preempt interactive requests.
+Requests are serialized **per modality** (chat vs image vs video, etc.). Within a modality, waiters are ordered so `priority=interactive` acquires the slot before earlier `priority=batch` jobs. In-flight work is not preempted mid-generation; batch simply yields the next slot. See `src/pantry/scheduler.py`.
+
+## Dual listeners
+
+`pantry serve` binds TCP (`PANTRY_HOST`/`PANTRY_PORT`, default `127.0.0.1:18787`) and a Unix domain socket at `$PANTRY_HOME/pantry.sock` (disable with `--socket none`). CLI clients prefer the UDS when present.
 
 ## Security posture
 
-- Bind to loopback by default (`127.0.0.1`), configurable via `--host`.
+- Bind to loopback by default (`127.0.0.1`), configurable via `--host` for LAN.
+- Optional API auth: set `PANTRY_API_KEY` or `pantry serve --api-key …` to require `Authorization: Bearer` / `X-API-Key` on API routes (dashboard + `/v1/health` stay open).
 - No arbitrary shell from packages.
-- Optional auth / LAN bind remain post-MVP.
-- **Signed governance policy** (optional): a governance pack can activate an Ed25519-signed allowlist of package recipe/blob digests under `PANTRY_HOME/policy/`. When active, resolve / pull / load / CAS materialize enforce the allowlist; when absent or unverifiable, behavior is **fail-open**. See [Governance.md](Governance.md).
-- **Metadata-only audit trail**: append-only `$PANTRY_HOME/audit/events.jsonl` (optional SIEM via syslog/JSON) records who / model / when / resolve outcome / policy decision for pull, load, inference, etc. Never prompts or completions (Claim 3 zero-retention). See [Audit.md](Audit.md).
+- **Signed governance policy** (optional): activate an Ed25519-signed allowlist under `PANTRY_HOME/policy/`. Default **fail-open** when inactive; `PANTRY_POLICY_STRICT=1` treats bad signatures as hard failure; `PANTRY_POLICY_REQUIRE=1` refuses model ops until a verified policy is active. See [Governance.md](Governance.md).
+- **Metadata-only audit trail**: `$PANTRY_HOME/audit/events.jsonl` records who / model / when / resolve / policy / recipe digest / policy version. Never prompts or completions. See [Audit.md](Audit.md).
+- **Signed remote catalog** (optional): `pantry catalog sync --verify` checks `index.json.sig` with `PANTRY_CATALOG_PUBKEY` or `$PANTRY_HOME/policy/trust/catalog.pub`.
+- **MCP** (optional): `pip install -e '.[mcp]'` (or `pantry[mcp]` after PyPI publishes the extra), then `pantry mcp` exposes resolve/chat/health/list_models over stdio. Details in [API.md](API.md#mcp-optional).
+- **Worker isolation**: `--worker-isolation` runs MLX **and** CUDA chat engines in a subprocess so unload can reclaim GPU driver allocations.
 

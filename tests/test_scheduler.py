@@ -108,3 +108,36 @@ def test_scheduler_queue_stats_with_job_tracking():
 
     asyncio.run(_test())
 
+
+
+def test_scheduler_prefers_interactive_over_batch():
+    async def _test():
+        sched = Scheduler()
+        order: list[str] = []
+
+        started = asyncio.Event()
+        release = asyncio.Event()
+
+        async def holder():
+            order.append("holder_start")
+            started.set()
+            await release.wait()
+            order.append("holder_end")
+
+        async def batch_job():
+            order.append("batch")
+
+        async def interactive_job():
+            order.append("interactive")
+
+        t_hold = asyncio.create_task(sched.run("batch", holder, modality="text"))
+        await started.wait()
+        t_batch = asyncio.create_task(sched.run("batch", batch_job, modality="text"))
+        await asyncio.sleep(0.01)
+        t_inter = asyncio.create_task(sched.run("interactive", interactive_job, modality="text"))
+        await asyncio.sleep(0.01)
+        release.set()
+        await asyncio.gather(t_hold, t_batch, t_inter)
+        assert order.index("interactive") < order.index("batch")
+
+    asyncio.run(_test())

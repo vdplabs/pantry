@@ -1,7 +1,26 @@
 from __future__ import annotations
 
-from pantry.catalog_sync import update_catalog_from_index
+import base64
+import json
+
+import pytest
+
+from pantry.catalog_sync import update_catalog_from_index, verify_catalog_bytes
 from pantry.store import PackageStore
+
+
+def test_verify_catalog_bytes_roundtrip(tmp_path):
+    pytest.importorskip("nacl")
+    from nacl.signing import SigningKey
+
+    sk = SigningKey.generate()
+    pub_path = tmp_path / "catalog.pub"
+    pub_path.write_bytes(sk.verify_key.encode())
+    doc = json.dumps([{"id": "a"}], separators=(",", ":"), sort_keys=True).encode("utf-8")
+    sig = sk.sign(doc).signature
+    sig_text = base64.b64encode(sig).decode("ascii")
+    assert verify_catalog_bytes(doc, sig_text, pub_path)
+    assert not verify_catalog_bytes(doc + b"x", sig_text, pub_path)
 
 
 def test_update_catalog_from_index(tmp_path):

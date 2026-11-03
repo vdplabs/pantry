@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-"""Subprocess worker isolation for MLX inference.
+"""Subprocess worker isolation for MLX / CUDA inference.
 
-Spawning MLX in a child process lets macOS reclaim that worker's Metal driver
-allocations when the process exits. The host FastAPI daemon stays lightweight;
-this is best-effort OS reclaim, not a guarantee that system memory drops to zero.
+Spawning the engine in a child process lets the OS reclaim that worker's GPU
+driver allocations when the process exits (Metal on macOS, CUDA on Linux).
+The host FastAPI daemon stays lightweight; this is best-effort reclaim, not a
+guarantee that system memory drops to zero.
 """
 
 import asyncio
@@ -12,7 +13,7 @@ import multiprocessing as mp
 from collections.abc import AsyncIterator
 from typing import Any
 
-from pantry.runtime import MLXRuntime, Runtime
+from pantry.runtime import CUDARuntime, MLXRuntime, Runtime
 from pantry.schemas import ChatMessage, PackageManifest
 from pantry.store import PackageStore
 
@@ -22,11 +23,16 @@ def _worker_entry(
     res_q: mp.Queue,
     home_dir: str,
     data_dir: str,
+    backend: str = "mlx",
 ) -> None:
     from pathlib import Path
 
     store = PackageStore(Path(home_dir), data_root=Path(data_dir))
-    runtime = MLXRuntime(store)
+    be = (backend or "mlx").lower()
+    if be in {"cuda", "torch", "transformers"}:
+        runtime: Runtime = CUDARuntime(store)
+    else:
+        runtime = MLXRuntime(store)
 
     while True:
         try:
@@ -119,11 +125,12 @@ def _worker_entry(
                 res_q.put({"status": "error", "error": str(exc)})
 
 
-class IsolatedMLXRuntime(Runtime):
-    """MLX runtime hosted inside a separate worker process."""
+class IsolatedEngineRuntime(Runtime):
+    """Chat runtime hosted inside a separate worker process (MLX or CUDA)."""
 
-    def __init__(self, store: PackageStore) -> None:
+    def __init__(self, store: PackageStore, *, backend: str = "mlx") -> None:
         self.store = store
+        self.backend = (backend or "mlx").lower()
         self._ctx = mp.get_context("spawn")
         self._process: mp.Process | None = None
         self._req_q: mp.Queue | None = None
@@ -142,6 +149,7 @@ class IsolatedMLXRuntime(Runtime):
                 self._res_q,
                 str(self.store.root),
                 str(self.store.data_root),
+                self.backend,
             ),
             daemon=True,
         )
@@ -149,7 +157,7 @@ class IsolatedMLXRuntime(Runtime):
 
     def unload(self, package_id: str | None = None) -> None:
         if package_id is None:
-            # Terminate the worker entirely to release all Metal allocations
+            # Terminate the worker entirely to release GPU driver allocations
             if self._process is not None:
                 try:
                     if self._req_q is not None and self._process.is_alive():
@@ -252,3 +260,17 @@ class IsolatedMLXRuntime(Runtime):
                 raise RuntimeError(res.get("error", "worker stream error"))
             else:
                 break
+
+
+class IsolatedMLXRuntime(IsolatedEngineRuntime):
+    """Back-compat alias for Metal-isolated MLX worker."""
+
+    def __init__(self, store: PackageStore) -> None:
+        super().__init__(store, backend="mlx")
+
+
+class IsolatedCUDARuntime(IsolatedEngineRuntime):
+    """CUDA/transformers chat runtime in an isolated worker subprocess."""
+
+    def __init__(self, store: PackageStore) -> None:
+        super().__init__(store, backend="cuda")
