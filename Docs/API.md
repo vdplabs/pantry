@@ -26,7 +26,11 @@ Public without a key: `/`, `/dashboard`, `/fonts`, `/favicon`, `/v1/health`.
 **UI:**
 
 - Web dashboard (`/dashboard`): key icon (top right) stores the key in browser `localStorage` and attaches it to `/v1/*` fetches.
+- macOS menu bar: inherits `PANTRY_API_KEY` from the same `pantry serve` process (no separate paste). Health stays public; model list / load / pull send the key.
 - `pantry-app` Settings → “API key” → Save Changes (same `localStorage` key `pantry_api_key`).
+- CLI (`pantry chat`, `pantry list`, …): reads `PANTRY_API_KEY` from the environment and sends Bearer / `X-API-Key`.
+
+When binding with `--host 0.0.0.0` (LAN/fleet), the menu bar and local clients still probe **`127.0.0.1`** — `0.0.0.0` is a listen address, not a client URL.
 
 **OpenAI SDK:**
 
@@ -37,6 +41,52 @@ client = OpenAI(
     api_key=os.environ.get("PANTRY_API_KEY", "not-needed"),
 )
 ```
+
+## Query router (optional)
+
+A cheap **classify → execute** hop before chat: decide `simple` / `standard` / `complex`, then map to `chat-compact` / `chat-standard` / `chat-extreme` (soft resolve). Avoids loading a 32B pack for “hello”.
+
+```bash
+pantry serve --router                 # also rewrite chat / chat-standard / default
+# always available without the flag:
+curl -s http://127.0.0.1:18787/v1/chat/completions \
+  -H 'content-type: application/json' \
+  -d '{"model":"chat-auto","messages":[{"role":"user","content":"hi"}],"max_tokens":32}'
+```
+
+| Knob | Effect |
+| --- | --- |
+| `model: chat-auto` / `auto` | Always routed |
+| `PANTRY_ROUTER=1` / `--router` | Also rewrite `chat`, `chat-standard`, `default` |
+| `PANTRY_ROUTER_LLM=1` | Optional second opinion via `chat-compact` JSON classify |
+| `X-Pantry-Router: 0` | Skip routing for one request |
+| `POST /v1/route` | Preview decision only (no generation) |
+
+Pinned package ids are never rewritten. Response includes `pantry_route` + headers `X-Pantry-Route-*`.
+
+## Fleet pool (optional)
+
+Opt-in **LAN fleet/pool** discovers other pantry daemons and can **proxy whole requests** to a peer when local weights are missing. This is **not** model sharding (see exo for that).
+
+**Choices baked in:** shared fleet key trust; transparent proxy routing (clients keep one base URL).
+
+```bash
+# Every node — same key; bind for LAN reachability
+pantry serve --host 0.0.0.0 --fleet --fleet-key "$PANTRY_FLEET_KEY"
+# or: PANTRY_FLEET=1 PANTRY_FLEET_KEY=… (falls back to PANTRY_API_KEY)
+```
+
+| Surface | Role |
+| --- | --- |
+| UDP `239.255.77.87:18788` | Signed multicast beacons (HMAC over shared key) |
+| `GET /v1/peers` | Self + discovered peers (RAM, loaded packages, catalog URL) |
+| `GET /v1/health` → `fleet` | Compact enabled / peer_count / advertise |
+| Dashboard **Fleet** tab | Topology-style peer cards |
+| `POST /v1/chat/completions` | If local weights missing (route `auto`) or `X-Pantry-Route: fleet`, proxy to best peer |
+
+**Shared catalog:** point peers at the same `PANTRY_CATALOG_URL` and use `pantry catalog sync --verify`.
+
+Loopback-only (`--host 127.0.0.1`) still discovers local multi-port instances for testing; use `0.0.0.0` for real LAN.
 
 ## MCP (optional)
 

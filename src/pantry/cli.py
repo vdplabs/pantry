@@ -35,15 +35,23 @@ def _daemon_base(host: str, port: int) -> str:
     return f"http://{host}:{port}"
 
 
+def _api_headers() -> dict[str, str]:
+    """Attach the same shared secret the daemon expects when PANTRY_API_KEY is set."""
+    key = os.environ.get("PANTRY_API_KEY", "").strip()
+    if not key:
+        return {}
+    return {"Authorization": f"Bearer {key}", "X-API-Key": key}
+
+
 def _get_daemon_client(
     host: str = "127.0.0.1",
     port: int = 18787,
     socket_path: Path | None = None,
-) -> tuple[Any, str]:
+):
     """Return an httpx.Client and base_url, preferring Unix domain socket if available."""
-    import os
     import httpx
 
+    headers = _api_headers()
     sock = socket_path
     if not sock:
         env = os.environ.get("PANTRY_SOCKET")
@@ -57,12 +65,12 @@ def _get_daemon_client(
     if sock and sock.is_socket():
         try:
             transport = httpx.HTTPTransport(uds=str(sock))
-            client = httpx.Client(transport=transport, timeout=5.0)
+            client = httpx.Client(transport=transport, timeout=5.0, headers=headers)
             return client, "http://localhost"
         except Exception:
             pass
 
-    return httpx.Client(timeout=5.0), f"http://{host}:{port}"
+    return httpx.Client(timeout=5.0, headers=headers), f"http://{host}:{port}"
 
 
 def _daemon_post(
@@ -710,6 +718,24 @@ def serve(
         envvar="PANTRY_API_KEY",
         help="Require Bearer / X-API-Key auth on API routes (omit to leave open on loopback)",
     ),
+    fleet: bool = typer.Option(
+        False,
+        "--fleet/--no-fleet",
+        envvar="PANTRY_FLEET",
+        help="Opt-in LAN fleet discovery (UDP multicast). Requires --fleet-key or PANTRY_API_KEY",
+    ),
+    fleet_key: str | None = typer.Option(
+        None,
+        "--fleet-key",
+        envvar="PANTRY_FLEET_KEY",
+        help="Shared secret for fleet beacons + peer proxy auth (defaults to PANTRY_API_KEY)",
+    ),
+    router: bool = typer.Option(
+        False,
+        "--router/--no-router",
+        envvar="PANTRY_ROUTER",
+        help="Rewrite chat/chat-standard/default via complexity router (chat-auto always routes)",
+    ),
 ) -> None:
     """Run localhost OpenAI-compatible HTTP server with dual TCP and UDS listeners."""
     import os
@@ -718,6 +744,15 @@ def serve(
 
     if api_key:
         os.environ["PANTRY_API_KEY"] = api_key
+    if fleet:
+        os.environ["PANTRY_FLEET"] = "1"
+    if fleet_key:
+        os.environ["PANTRY_FLEET_KEY"] = fleet_key
+    if router:
+        os.environ["PANTRY_ROUTER"] = "1"
+    # Advertise uses these in fleet lifespan.
+    os.environ["PANTRY_HOST"] = host
+    os.environ["PANTRY_PORT"] = str(port)
 
     store = _store(home, data)
     cat = bundled_catalog_dir()
@@ -733,6 +768,26 @@ def serve(
         typer.echo("API auth: enabled (PANTRY_API_KEY)")
     else:
         typer.echo("API auth: disabled (set PANTRY_API_KEY or --api-key to require keys)")
+    if os.environ.get("PANTRY_FLEET", "").strip().lower() in {"1", "true", "yes", "on"}:
+        fk = os.environ.get("PANTRY_FLEET_KEY") or os.environ.get("PANTRY_API_KEY")
+        if fk:
+            typer.echo("Fleet: enabled (shared key; proxy routing; UDP 239.255.77.87:18788)")
+            if host in {"127.0.0.1", "localhost"}:
+                typer.secho(
+                    "Fleet tip: use --host 0.0.0.0 (or a LAN IP) so peers can reach you",
+                    fg=typer.colors.YELLOW,
+                )
+        else:
+            typer.secho(
+                "Fleet: requested but no key — set --fleet-key or PANTRY_API_KEY",
+                fg=typer.colors.YELLOW,
+            )
+    else:
+        typer.echo("Fleet: disabled (pass --fleet + --fleet-key to join a LAN pool)")
+    if os.environ.get("PANTRY_ROUTER", "").strip().lower() in {"1", "true", "yes", "on"}:
+        typer.echo("Router: enabled (chat-auto + chat-standard → complexity tier)")
+    else:
+        typer.echo("Router: soft (use model chat-auto; pass --router to rewrite chat-standard)")
 
     import socket
 
@@ -1507,7 +1562,7 @@ def spec_list_cmd(
     chip: str = get_apple_silicon_device_info().get("device_name", "Apple Silicon")
 
     try:
-        r = httpx.get(f"http://{host}:{port}/v1/speculative/pairs", timeout=3.0)
+        r = httpx.get(f"http://{host}:{port}/v1/speculative/pairs", timeout=3.0, headers=_api_headers())
         if r.status_code == 200:
             resp = r.json()
             pairs_data = resp.get("data", [])
@@ -1595,6 +1650,7 @@ def spec_bench_cmd(
             f"http://{host}:{port}/v1/speculative/benchmark",
             json=req_payload,
             timeout=120.0,
+            headers=_api_headers(),
         )
         if r.status_code == 200:
             resp_data = r.json()
@@ -1822,7 +1878,7 @@ def transcribe_cmd(
             data_map = {"model": model, "response_format": response_format}
             if language:
                 data_map["language"] = language
-            resp = httpx.post(url, files=files, data=data_map, timeout=60.0)
+            resp = httpx.post(url, files=files, data=data_map, timeout=60.0, headers=_api_headers())
             if resp.status_code == 200:
                 daemon_ok = True
                 typer.echo(resp.text)
@@ -1893,7 +1949,7 @@ def image_cmd(
         payload["adapter_scales"] = [scale]
     daemon_ok = False
     try:
-        resp = httpx.post(url, json=payload, timeout=120.0)
+        resp = httpx.post(url, json=payload, timeout=120.0, headers=_api_headers())
         if resp.status_code == 200:
             daemon_ok = True
             data = resp.json().get("data", [])
@@ -1967,7 +2023,7 @@ def music_cmd(
     }
     daemon_ok = False
     try:
-        resp = httpx.post(url, json=payload, timeout=60.0)
+        resp = httpx.post(url, json=payload, timeout=60.0, headers=_api_headers())
         if resp.status_code == 200:
             daemon_ok = True
             data_resp = resp.json().get("data", [])
@@ -2016,7 +2072,11 @@ def music_cmd(
 @app.command("chat")
 def chat_cmd(
     prompt: str = typer.Argument(..., help="Prompt or message to send"),
-    model: str = typer.Option("chat-standard", "--model", help="Model name, package id, or alias (e.g. chat-fast, chat-standard, chat-compact)"),
+    model: str = typer.Option(
+        "chat-standard",
+        "--model",
+        help="Package id or soft alias (chat-auto, chat-compact, chat-standard, chat-extreme, chat-fast)",
+    ),
     speculative: bool = typer.Option(False, "--speculative", help="Prefer curated speculative decoding"),
     draft_model: str | None = typer.Option(None, "--draft", "--draft-model", help="Draft model package id or alias for speculative decoding"),
     num_draft_tokens: int | None = typer.Option(None, "--num-draft-tokens", help="Lookahead tokens drafted per step (default: 2)"),
@@ -2052,7 +2112,7 @@ def chat_cmd(
         payload["num_draft_tokens"] = num_draft_tokens
 
     try:
-        resp = httpx.post(url, json=payload, timeout=60.0)
+        resp = httpx.post(url, json=payload, timeout=60.0, headers=_api_headers())
         if resp.status_code == 200:
             daemon_ok = True
             resp_json = resp.json()
@@ -2165,7 +2225,7 @@ def vision_cmd(
     }
 
     try:
-        resp = httpx.post(url, json=payload, timeout=60.0)
+        resp = httpx.post(url, json=payload, timeout=60.0, headers=_api_headers())
         if resp.status_code == 200:
             daemon_ok = True
             choices = resp.json().get("choices", [])
@@ -2272,7 +2332,7 @@ def rank_cmd(
     }
 
     try:
-        resp = httpx.post(url, json=payload, timeout=30.0)
+        resp = httpx.post(url, json=payload, timeout=30.0, headers=_api_headers())
         if resp.status_code == 200:
             daemon_ok = True
             data_res = resp.json()
@@ -2359,7 +2419,7 @@ def lora_list_cmd(
 
     data: list[dict[str, Any]] = []
     try:
-        r = httpx.get(f"http://{host}:{port}/v1/adapters", timeout=0.5)
+        r = httpx.get(f"http://{host}:{port}/v1/adapters", timeout=0.5, headers=_api_headers())
         if r.status_code == 200:
             data = r.json().get("adapters", [])
     except Exception:
@@ -2408,6 +2468,7 @@ def lora_apply_cmd(
             f"http://{host}:{port}/v1/adapters/apply",
             json={"model": model, "adapter": adapter, "scale": scale},
             timeout=0.5,
+            headers=_api_headers(),
         )
         if r.status_code == 200:
             daemon_ok = True
@@ -2463,6 +2524,7 @@ def lora_unload_cmd(
             f"http://{host}:{port}/v1/adapters/unload",
             json={"model": model, "adapter": adapter},
             timeout=0.5,
+            headers=_api_headers(),
         )
         if r.status_code == 200:
             daemon_ok = True

@@ -33,6 +33,8 @@ curl -s http://127.0.0.1:18787/v1/models \
   -H "Authorization: Bearer $PANTRY_API_KEY"
 ```
 
+Use the same secret in the dashboard key icon, pantry-app Settings, or the shell env for CLI/MCP. The macOS menu bar inherits the serve-process env automatically.
+
 `GET /v1/health` returns `"auth_required": true|false`. Dashboard and `pantry-app` Settings store the same key for browser clients. For agent hosts, prefer `pantry mcp` (see [API.md — MCP](API.md#mcp-optional)).
 
 ### Step 1: Health & Memory Telemetry Inspection
@@ -218,13 +220,14 @@ curl -s http://127.0.0.1:18787/v1/models | jq
 All inference endpoints conform to OpenAI API specifications or standard REST conventions, enabling seamless drop-in adoption.
 
 #### 5.1 Chat Completions with SSE Streaming (`POST /v1/chat/completions`)
-Clients can use either concrete IDs or capability aliases (`chat-standard`, `chat-compact`, `chat-fast`):
+Clients can use concrete package IDs or soft aliases (`chat-auto`, `chat-standard`, `chat-compact`, `chat-extreme`, `chat-fast`). Prefer **`chat-auto`** to classify complexity and pick a tier before load (response may include `pantry_route`). With `PANTRY_ROUTER=1` / `--router`, `chat` / `chat-standard` / `default` are rewritten the same way. Preview with `POST /v1/route`.
 
 ```bash
 curl -s http://127.0.0.1:18787/v1/chat/completions \
   -H "Content-Type: application/json" \
+  -H "Authorization: Bearer ${PANTRY_API_KEY:-not-needed}" \
   -d '{
-    "model": "chat-fast",
+    "model": "chat-auto",
     "messages": [
       {"role": "system", "content": "You are a concise engineering assistant."},
       {"role": "user", "content": "Explain zero-copy mmap in 2 sentences."}
@@ -343,7 +346,7 @@ client = OpenAI(
 
 # 1. Resolve capability dynamically or use alias directly
 response = client.chat.completions.create(
-    model="chat-fast",  # or "chat-standard", "chat-compact"
+    model="chat-auto",  # or chat-fast / chat-standard / chat-compact / package id
     messages=[
         {"role": "user", "content": "How does speculative decoding improve speed?"}
     ],

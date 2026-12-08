@@ -2,7 +2,11 @@
 
 Disabled by default (OSS loopback). Set ``PANTRY_API_KEY`` (or pass
 ``--api-key`` to ``pantry serve``) to require ``Authorization: Bearer …``
-or ``X-API-Key`` on API routes. Static UI and health stay open.
+or ``X-API-Key`` on API routes. Static UI and ``/v1/health`` stay open.
+
+Clients that should send the same secret: dashboard key icon (localStorage),
+macOS menu bar (inherits serve-process env), CLI / MCP (``PANTRY_API_KEY``),
+and pantry-app Settings.
 """
 
 from __future__ import annotations

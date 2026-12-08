@@ -181,11 +181,15 @@ export default function SettingsPage() {
               type="password"
               value={apiKey}
               onChange={e => setApiKey(e.target.value)}
-              placeholder="Bearer token / shared secret"
+              placeholder="Same value as PANTRY_API_KEY / --api-key"
               className="gen-select"
               style={{ padding: '8px 12px' }}
               autoComplete="off"
             />
+            <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6, lineHeight: 1.4 }}>
+              Required for models / chat / media when the daemon has auth enabled. Health stays open without a key.
+              Prefer model <code>chat-auto</code> in chat to route compact → standard → extreme by complexity.
+            </div>
           </div>
 
           {/* Connection Status Box */}

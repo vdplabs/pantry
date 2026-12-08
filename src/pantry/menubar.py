@@ -19,6 +19,19 @@ from typing import Any
 import httpx
 
 
+def connect_host(bind_host: str) -> str:
+    """Map wildcard bind addresses to a loopback client target.
+
+    ``--host 0.0.0.0`` / ``::`` means “listen on all interfaces”. Using that
+    string as an HTTP client destination makes the menu bar look offline even
+    when the daemon is healthy.
+    """
+    h = (bind_host or "").strip() or "127.0.0.1"
+    if h in {"0.0.0.0", "::", "[::]"}:
+        return "127.0.0.1"
+    return h
+
+
 def _get(url: str, timeout: float = 4.5) -> dict | list | None:
     try:
         r = httpx.get(url, timeout=timeout)
@@ -30,7 +43,7 @@ def _get(url: str, timeout: float = 4.5) -> dict | list | None:
 
 
 def _health(host: str, port: int, timeout: float = 4.5) -> dict | None:
-    body = _get(f"http://{host}:{port}/v1/health", timeout=timeout)
+    body = _get(f"http://{connect_host(host)}:{port}/v1/health", timeout=timeout)
     return body if isinstance(body, dict) else None
 
 
@@ -142,8 +155,10 @@ def run_menubar(
         except Exception:  # noqa: BLE001
             pass
 
+    # Popover HTTP + offline copy must use a connectable host; keep bind_host
+    # for restarting serve with the original listen address.
     run_popover(
-        host,
+        connect_host(host),
         port,
         embedded=embedded,
         on_quit=on_quit,
@@ -151,4 +166,5 @@ def run_menubar(
         total_ram_gb=_total_ram_gb(),
         health_fn=lambda: _health(host, port, timeout=4.0),
         notify_fn=_notify,
+        bind_host=host,
     )

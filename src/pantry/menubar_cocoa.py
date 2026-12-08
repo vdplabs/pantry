@@ -82,11 +82,15 @@ class _NavDelegate(NSObject):
         return self
 
     def webView_didFinishNavigation_(self, webview, navigation) -> None:
+        import os
+
         payload = {
             "host": self._bar.host,
             "port": self._bar.port,
             "totalRamGb": self._bar.total_ram_gb,
             "embedded": self._bar.embedded,
+            # Same process as ``pantry serve --api-key`` / PANTRY_API_KEY.
+            "apiKey": (os.environ.get("PANTRY_API_KEY") or "").strip() or None,
         }
         js = "window.PANTRY=%s;window.dispatchEvent(new Event('pantry:ready'));" % json.dumps(
             payload
@@ -116,10 +120,11 @@ def _title_for_body(body: Any) -> str:
 class PantryBar(NSObject):
     """Owns the NSStatusItem, the NSPopover, and the native bridge."""
 
-    def configureWithHost_port_embedded_onQuit_serveCmd_totalRamGb_healthFn_notifyFn_(
-        self, host, port, embedded, on_quit, serve_cmd, total_ram_gb, health_fn, notify_fn
+    def configureWithHost_port_embedded_onQuit_serveCmd_totalRamGb_healthFn_notifyFn_bindHost_(
+        self, host, port, embedded, on_quit, serve_cmd, total_ram_gb, health_fn, notify_fn, bind_host
     ):
         self.host = host
+        self.bind_host = bind_host or host
         self.port = port
         self.embedded = embedded
         self._on_quit = on_quit
@@ -282,13 +287,14 @@ class PantryBar(NSObject):
         if self.embedded:
             return
         try:
+            listen = getattr(self, "bind_host", None) or self.host
             self._serve_proc = subprocess.Popen(
-                [self._serve_cmd, "serve", "--host", self.host, "--port", str(self.port), "--no-menubar"],
+                [self._serve_cmd, "serve", "--host", listen, "--port", str(self.port), "--no-menubar"],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 start_new_session=True,
             )
-            self._notify_fn("pantry", f"Starting serve on {self.host}:{self.port}")
+            self._notify_fn("pantry", f"Starting serve on {listen}:{self.port}")
         except Exception as e:  # noqa: BLE001
             self._notify_fn("pantry", f"Could not start serve: {e}")
 
@@ -324,11 +330,24 @@ def run_popover(
     total_ram_gb: float,
     health_fn: Callable[[], dict | None],
     notify_fn: Callable[[str, str], None],
+    bind_host: str | None = None,
 ) -> None:
-    """Create the status item + popover and run the Cocoa event loop."""
+    """Create the status item + popover and run the Cocoa event loop.
+
+    *host* is the HTTP client target (never ``0.0.0.0``). *bind_host* is the
+    listen address used when restarting serve from the popover.
+    """
     app = NSApplication.sharedApplication()
     bar = PantryBar.alloc().init()
-    bar.configureWithHost_port_embedded_onQuit_serveCmd_totalRamGb_healthFn_notifyFn_(
-        host, port, embedded, on_quit, serve_cmd, total_ram_gb, health_fn, notify_fn
+    bar.configureWithHost_port_embedded_onQuit_serveCmd_totalRamGb_healthFn_notifyFn_bindHost_(
+        host,
+        port,
+        embedded,
+        on_quit,
+        serve_cmd,
+        total_ram_gb,
+        health_fn,
+        notify_fn,
+        bind_host or host,
     )
     app.run()

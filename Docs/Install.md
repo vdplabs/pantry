@@ -92,7 +92,11 @@ pantry pull vdplabs.qwen25-1.5b.standard.v1     # ~870 MB (draft pair)
 pantry serve                  # HTTP + UDS + menu bar (on macOS)
 pantry serve --no-menubar     # HTTP only (default on headless/Linux)
 pantry serve --api-key "$PANTRY_API_KEY"   # optional shared-secret auth
+pantry serve --router         # rewrite chat/chat-standard via complexity router
+pantry serve --host 0.0.0.0 --fleet --fleet-key "$PANTRY_FLEET_KEY"  # LAN fleet pool
 pantry dashboard              # Opens the Web System Monitor in your browser
+# Soft alias always available (no --router needed):
+#   model "chat-auto" → classify → chat-compact | chat-standard | chat-extreme
 ```
 
 ### Optional extras
@@ -104,6 +108,10 @@ pip install -e '.[mcp]'          # pantry mcp — stdio MCP tools (resolve/chat)
 # After PyPI publishes extras: pip install 'pantry[governance]' / 'pantry[mcp]'
 pantry catalog sync --verify     # require index.json.sig + trust pubkey
 ```
+
+Fleet is stdlib UDP multicast (no extra pip). Use the same fleet key (or API key) on every node; open the dashboard **Fleet** tab to see peers.
+
+With `--api-key` / `PANTRY_API_KEY`, paste the same value in the dashboard key icon and keep it in the shell env for `pantry chat` / MCP. The menu bar reuses the serve process env automatically.
 
 ### External SSD (optional)
 
@@ -119,6 +127,12 @@ pantry serve --data "$PANTRY_DATA"
 See the README [Configuration](../README.md#configuration) section.
 
 ## Troubleshooting
+
+### Menu bar shows “offline” while `pantry serve` is up
+
+1. **API key:** `/v1/health` is public, but the popover also calls `/v1/models`. Restart serve with `--api-key` / `PANTRY_API_KEY` so the menu bar can authenticate (same process env).
+2. **`--host 0.0.0.0`:** that is a bind address. Current builds probe `127.0.0.1` for the popover; if you are on an older build, upgrade or bind `127.0.0.1` for local-only use.
+3. Confirm: `curl -s http://127.0.0.1:18787/v1/health` and `curl -s -H "Authorization: Bearer $PANTRY_API_KEY" http://127.0.0.1:18787/v1/models`.
 
 ### Apple Silicon `Namespace CODESIGNING, Code 2, Invalid Page`
 

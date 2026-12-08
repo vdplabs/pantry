@@ -399,6 +399,10 @@ def find_by_model_string(
         "chat-compact": (QualityTier.compact, "text"),
         "chat-extreme": (QualityTier.extreme, "text"),
         "chat-fast": (QualityTier.standard, "text"),
+        # chat-auto / auto are resolved after the query router picks a tier;
+        # default here is compact so a naive lookup stays safe/small.
+        "chat-auto": (QualityTier.compact, "text"),
+        "auto": (QualityTier.compact, "text"),
         "default": (QualityTier.standard, "text"),
         "chat": (QualityTier.standard, "text"),
         "image-compact": (QualityTier.compact, "image_gen"),

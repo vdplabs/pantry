@@ -88,7 +88,7 @@
     [data-theme="light"],
     [data-theme="system"] {
       --bg-app: #e4e0d8;
-      --bg-sidebar: #ffffff;
+      --bg-sidebar: #f7f3ec;
       --bg-header: rgba(251, 249, 245, 0.94);
       --bg-card: #ffffff;
       --bg-surface: rgba(250, 248, 245, 0.5);
@@ -210,19 +210,15 @@
 
     body {
       background: var(--bg-app) !important;
-      /* background-image:
-        radial-gradient(ellipse at 8% 6%, rgba(254, 215, 170, 0.45) 0%, transparent 42%),
-        radial-gradient(ellipse at 92% 10%, rgba(254, 240, 199, 0.38) 0%, transparent 45%),
-        radial-gradient(ellipse at 50% 95%, rgba(254, 237, 213, 0.25) 0%, transparent 60%); */
       color: #1c1917;
       font-family: var(--font);
       font-size: 13px;
       line-height: 1.45;
-      padding: 24px 20px;
+      padding: 0;
       min-height: 100vh;
       display: flex;
       font-weight: 400;
-      justify-content: center;
+      justify-content: stretch;
       -webkit-font-smoothing: antialiased;
       transition: background-color 0.2s ease, color 0.2s ease;
     }
@@ -250,36 +246,60 @@
 
     .app-shell {
       display: flex;
-      flex-direction: column;
+      flex-direction: row;
       width: 100%;
-      min-height: auto;
+      min-height: 100vh;
       background: transparent;
+      align-items: stretch;
+    }
+
+    .dashboard-sidebar {
+      width: 220px;
+      flex: 0 0 220px;
+      background: var(--bg-sidebar, #f7f3ec);
+      border-right: 1px solid var(--border-card);
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      z-index: 20;
+    }
+
+    [data-theme="dark"] .dashboard-sidebar {
+      background: var(--bg-sidebar);
+    }
+
+    .dashboard-main {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      padding: 16px 24px 40px;
     }
 
     .dashboard-canvas {
       width: 100%;
       max-width: 1360px;
-      padding: 10px 20px 48px 20px;
-      min-height: calc(100vh - 48px);
+      padding: 0;
+      min-height: auto;
       display: flex;
       flex-direction: column;
       box-sizing: border-box;
-      margin: 0 auto;
+      margin: 0;
     }
 
     .dashboard-top-nav {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: flex-end;
       width: 100%;
-      padding-bottom: 20px;
-      margin-bottom: 24px;
-    }
-
-    .nav-left-group {
-      display: flex;
-      align-items: center;
-      gap: 22px;
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+      gap: 12px;
     }
 
     .nav-brand-wrap {
@@ -288,6 +308,7 @@
       gap: 10px;
       cursor: pointer;
       user-select: none;
+      padding: 4px 6px;
     }
 
     .nav-brand-icon {
@@ -300,10 +321,11 @@
       justify-content: center;
       box-shadow: 0 2px 8px rgba(234, 88, 12, 0.3);
       color: #ffffff;
+      flex-shrink: 0;
     }
 
     .nav-brand-text {
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 500;
       letter-spacing: -0.4px;
       color: var(--text-title);
@@ -311,46 +333,69 @@
     }
 
     .pill-nav-track {
-      display: inline-flex;
-      align-items: center;
-      background: #f0ebe2;
-      padding: 4px;
-      border-radius: 9999px;
-      border: 1px solid rgba(214, 204, 192, 0.6);
-      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.03);
-      gap: 2px;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      background: transparent;
+      padding: 0;
+      border-radius: 0;
+      border: none;
+      box-shadow: none;
+      gap: 4px;
+      width: 100%;
     }
 
     .pill-nav-item {
       background: transparent;
       border: none;
       outline: none;
-      padding: 7px 16px;
-      border-radius: 9999px;
-      font-size: 12.5px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
       font-weight: 500;
-      color: #71717a;
+      color: var(--text-muted);
       cursor: pointer;
-      transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+      transition: background 0.15s ease, color 0.15s ease;
       white-space: nowrap;
       user-select: none;
+      text-align: left;
+      width: 100%;
     }
 
     .pill-nav-item:hover {
-      color: #18181b;
+      color: var(--text-title);
+      background: var(--bg-subtle);
     }
 
     .pill-nav-item.active {
-      background: #ffffff;
-      color: #18181b;
+      background: var(--accent-primary-subtle);
+      color: var(--text-title);
       font-weight: 500;
-      box-shadow: 0 2px 8px rgba(100, 80, 60, 0.08), 0 1px 2px rgba(100, 80, 60, 0.04);
+      box-shadow: none;
+      border: 1px solid var(--accent-primary-border);
     }
 
     .nav-right-actions {
       display: flex;
       align-items: center;
       gap: 12px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    @media (max-width: 900px) {
+      .dashboard-sidebar {
+        width: 168px;
+        flex-basis: 168px;
+        padding: 14px 10px;
+      }
+      .pill-nav-item {
+        font-size: 12px;
+        padding: 8px 10px;
+      }
+      .dashboard-main {
+        padding: 12px 14px 32px;
+      }
     }
 
     .nav-search-wrap {
@@ -3534,46 +3579,41 @@
 <body>
 
   <div class="app-shell">
+    <aside class="dashboard-sidebar" aria-label="Main navigation">
+      <div class="nav-brand-wrap" onclick="switchMainTab('monitor')">
+        <div class="nav-brand-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
+          </svg>
+        </div>
+        <span class="nav-brand-text">PANTRY</span>
+      </div>
+
+      <nav class="pill-nav-track" role="tablist">
+        <button class="pill-nav-item active" data-tab="monitor" id="pill-tab-monitor"
+          onclick="switchMainTab('monitor')">Overview</button>
+        <button class="pill-nav-item" data-tab="performance" id="pill-tab-performance"
+          onclick="switchMainTab('performance')">Performance</button>
+        <button class="pill-nav-item" data-tab="usage" id="pill-tab-usage"
+          onclick="switchMainTab('usage')">Usage</button>
+        <button class="pill-nav-item" data-tab="packs" id="pill-tab-packs"
+          onclick="switchMainTab('packs')">Model Packs</button>
+        <button class="pill-nav-item" data-tab="playground" id="pill-tab-playground"
+          onclick="switchMainTab('playground')">Playground</button>
+        <button class="pill-nav-item" data-tab="governance" id="pill-tab-governance"
+          onclick="switchMainTab('governance')">Governance</button>
+        <button class="pill-nav-item" data-tab="fleet" id="pill-tab-fleet"
+          onclick="switchMainTab('fleet')">Fleet</button>
+        <button class="pill-nav-item" data-tab="help" id="pill-tab-help"
+          onclick="switchMainTab('help')">Help</button>
+      </nav>
+    </aside>
+
+    <div class="dashboard-main">
     <div class="dashboard-canvas">
       <header class="dashboard-top-nav">
-        <div class="nav-left-group">
-          <div class="nav-brand-wrap" onclick="switchMainTab('monitor')">
-            <div class="nav-brand-icon">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-                stroke-linecap="round" stroke-linejoin="round">
-                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-              </svg>
-            </div>
-            <span class="nav-brand-text">PANTRY</span>
-          </div>
-
-          <nav class="pill-nav-track" role="tablist">
-            <button class="pill-nav-item active" data-tab="monitor" id="pill-tab-monitor"
-              onclick="switchMainTab('monitor')">Overview</button>
-            <button class="pill-nav-item" data-tab="performance" id="pill-tab-performance"
-              onclick="switchMainTab('performance')">Model Performance</button>
-            <button class="pill-nav-item" data-tab="usage" id="pill-tab-usage" onclick="switchMainTab('usage')">Usage &
-              Savings</button>
-            <button class="pill-nav-item" data-tab="packs" id="pill-tab-packs" onclick="switchMainTab('packs')">Model
-              Packs</button>
-            <button class="pill-nav-item" data-tab="playground" id="pill-tab-playground"
-              onclick="switchMainTab('playground')">Playground</button>
-            <button class="pill-nav-item" data-tab="governance" id="pill-tab-governance"
-              onclick="switchMainTab('governance')">Governance</button>
-            <button class="pill-nav-item" data-tab="help" id="pill-tab-help" onclick="switchMainTab('help')">Help</button>
-          </nav>
-        </div>
-
         <div class="nav-right-actions">
-          <!-- <div class="nav-search-wrap">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-              stroke-linecap="round" stroke-linejoin="round" style="color: #a1a1aa;">
-              <circle cx="11" cy="11" r="8"></circle>
-              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <input type="text" id="nav-search-input" placeholder="Search..." onkeyup="handleGlobalSearch(event)" />
-          </div> -->
-
           <div class="dashboard-action-group">
             <button class="dashboard-export-btn" id="btn-export-top" onclick="triggerExportReport()">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
@@ -4673,8 +4713,13 @@
                   <div class="form-group">
                     <label class="form-label">Model Target</label>
                     <select id="pg-chat-model" class="form-select">
-                      <option value="chat-standard">chat-standard (Default)</option>
+                      <option value="chat-auto">chat-auto (router)</option>
+                      <option value="chat-standard">chat-standard</option>
                     </select>
+                    <div class="form-hint" style="margin-top:6px;font-size:12px;color:var(--text-muted);line-height:1.4;">
+                      <code>chat-auto</code> classifies the prompt then picks compact / standard / extreme.
+                      With API auth enabled, set the key via the key icon (top right).
+                    </div>
                   </div>
                   <div class="form-group">
                     <label class="form-label">System Prompt</label>
@@ -5183,6 +5228,54 @@
           </div>
         </div>
 
+        <!-- VIEW: FLEET / POOL -->
+        <div id="tab-view-fleet" class="tab-view" style="display: none;">
+          <div class="view-container">
+            <div class="dashboard-subheader">
+              <div>
+                <h1 class="dashboard-page-title">Fleet pool</h1>
+                <p class="dashboard-page-sub">
+                  Discover other pantry daemons on the LAN and route whole requests (no model sharding).
+                  Opt-in with <code>pantry serve --fleet --fleet-key … --host 0.0.0.0</code>.
+                </p>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button class="btn-action" type="button" onclick="refreshFleet()">↻ Refresh</button>
+              </div>
+            </div>
+
+            <div class="gov-grid" style="margin-bottom:16px;">
+              <div class="gov-card">
+                <div class="gov-card-header">
+                  <div class="gov-card-title">Cluster</div>
+                  <span class="status-badge" id="fleet-status-badge">—</span>
+                </div>
+                <div class="gov-item"><span class="lbl">Enabled</span><span class="val" id="fleet-enabled">—</span></div>
+                <div class="gov-item"><span class="lbl">This node</span><span class="val font-mono" id="fleet-node-id">—</span></div>
+                <div class="gov-item"><span class="lbl">Advertise</span><span class="val font-mono" id="fleet-advertise">—</span></div>
+                <div class="gov-item"><span class="lbl">Peers</span><span class="val" id="fleet-peer-count">—</span></div>
+                <div class="gov-item"><span class="lbl">Routing</span><span class="val" id="fleet-routing">proxy (whole request)</span></div>
+                <div class="gov-item"><span class="lbl">Trust</span><span class="val" id="fleet-trust">shared fleet key</span></div>
+              </div>
+              <div class="gov-card">
+                <div class="gov-card-header">
+                  <div class="gov-card-title">How to join</div>
+                </div>
+                <div class="gov-item"><span class="lbl">1</span><span class="val">Same <code>PANTRY_FLEET_KEY</code> (or API key) on every node</span></div>
+                <div class="gov-item"><span class="lbl">2</span><span class="val"><code>pantry serve --fleet --host 0.0.0.0</code></span></div>
+                <div class="gov-item"><span class="lbl">3</span><span class="val">Optional shared catalog: same <code>PANTRY_CATALOG_URL</code> + <code>catalog sync --verify</code></span></div>
+                <div class="gov-item"><span class="lbl">4</span><span class="val">Clients keep one URL; missing local weights proxy to a peer</span></div>
+              </div>
+            </div>
+
+            <div id="fleet-disabled-msg" class="gov-card" style="display:none;margin-bottom:16px;">
+              <div id="fleet-disabled-text" style="color:var(--text-muted);font-size:13px;"></div>
+            </div>
+
+            <div id="fleet-peer-grid" class="gov-grid"></div>
+          </div>
+        </div>
+
         <!-- VIEW 7: HELP -->
             <div id="tab-view-help" class="tab-view" style="display: none;">
               <div class="dashboard-canvas">
@@ -5220,22 +5313,26 @@
                       <div class="help-card-header">
                         <div class="help-card-title">⚙️ Server & Daemon</div>
                       </div>
-                      <div class="help-card-cmd">pantry serve [--host] [--port] [--worker-isolation]</div>
-                      <div class="help-card-desc">Start OpenAI-compatible HTTP daemon + macOS menu bar. Use --worker-isolation so unloading reclaims Metal allocations.</div>
-                      <div class="help-card-cmd">pantry serve --no-menubar</div>
-                      <div class="help-card-desc">HTTP server only (default on headless/Linux).</div>
-                      <div class="help-card-cmd">pantry dashboard</div>
-                      <div class="help-card-desc">Open the Web System Monitor in your default browser.</div>
-                      <div class="help-card-cmd">pantry service install / start / stop / status / uninstall</div>
-                      <div class="help-card-desc">Manage macOS login LaunchAgent daemon.</div>
+                      <div class="help-card-cmd">pantry serve [--host] [--port] [--api-key] [--router] [--fleet]</div>
+                      <div class="help-card-desc">HTTP + UDS + macOS menu bar. Auth / router / fleet are optional flags (or PANTRY_* env vars).</div>
+                      <div class="help-card-cmd">pantry serve --api-key "$PANTRY_API_KEY"</div>
+                      <div class="help-card-desc">Require Bearer / X-API-Key on API routes. Dashboard key icon + menu bar inherit the same secret.</div>
+                      <div class="help-card-cmd">pantry serve --router</div>
+                      <div class="help-card-desc">Also rewrite chat / chat-standard / default via the complexity router (chat-auto always routes).</div>
+                      <div class="help-card-cmd">pantry serve --host 0.0.0.0 --fleet --fleet-key …</div>
+                      <div class="help-card-desc">LAN fleet pool (whole-request proxy). Open the Fleet tab for peers.</div>
+                      <div class="help-card-cmd">pantry serve --no-menubar / --worker-isolation</div>
+                      <div class="help-card-desc">HTTP-only (headless) or subprocess workers so unload reclaims Metal/CUDA allocations.</div>
+                      <div class="help-card-cmd">pantry dashboard · pantry mcp · pantry service …</div>
+                      <div class="help-card-desc">Open this UI, run the stdio MCP proxy, or manage the macOS LaunchAgent.</div>
                     </div>
 
                     <div class="help-card">
                       <div class="help-card-header">
                         <div class="help-card-title">💬 Inference & Media</div>
                       </div>
-                      <div class="help-card-cmd">pantry chat "&lt;prompt&gt;"</div>
-                      <div class="help-card-desc">Fast terminal chat completions with optional speculative decoding.</div>
+                      <div class="help-card-cmd">pantry chat --model chat-auto "&lt;prompt&gt;"</div>
+                      <div class="help-card-desc">Terminal chat. Prefer chat-auto to classify → compact/standard/extreme before load.</div>
                       <div class="help-card-cmd">pantry transcribe &lt;file&gt;</div>
                       <div class="help-card-desc">Local speech-to-text audio transcription via Whisper.</div>
                       <div class="help-card-cmd">pantry image "&lt;prompt&gt;"</div>
@@ -5285,7 +5382,7 @@
                   <div class="help-section-header">
                     <div>
                       <div class="help-section-title">🌐 HTTP API Endpoints</div>
-                      <div class="help-section-desc">OpenAI-compatible + local management APIs at http://127.0.0.1:18787</div>
+                      <div class="help-section-desc">OpenAI-compatible + local management APIs. With --api-key, send Authorization: Bearer … (health stays public).</div>
                     </div>
                   </div>
                   <table class="help-api-table">
@@ -5300,7 +5397,17 @@
                       <tr>
                         <td><span class="help-method post">POST</span></td>
                         <td><span class="help-endpoint">/v1/chat/completions</span></td>
-                        <td>Streaming SSE & non-streaming chat with token accounting & tool calling</td>
+                        <td>Streaming SSE & non-streaming chat; model chat-auto routes by complexity</td>
+                      </tr>
+                      <tr>
+                        <td><span class="help-method post">POST</span></td>
+                        <td><span class="help-endpoint">/v1/route</span></td>
+                        <td>Preview query-router decision (no generation)</td>
+                      </tr>
+                      <tr>
+                        <td><span class="help-method get">GET</span></td>
+                        <td><span class="help-endpoint">/v1/peers</span></td>
+                        <td>Fleet pool: this node + discovered LAN peers</td>
                       </tr>
                       <tr>
                         <td><span class="help-method post">POST</span></td>
@@ -5487,7 +5594,8 @@ pantry prune</pre>
 
       </div>
     </div>
-  </div>
+    </div><!-- /.dashboard-main -->
+  </div><!-- /.app-shell -->
 
   <div id="modal-intent-rebind"
     style="display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 9999; align-items: center; justify-content: center;">
@@ -6897,7 +7005,7 @@ pantry prune</pre>
         btn.classList.toggle('active', btn.getAttribute('data-tab') === tab);
       });
 
-      const allViews = ['monitor', 'performance', 'usage', 'playground', 'packs', 'governance', 'help'];
+      const allViews = ['monitor', 'performance', 'usage', 'playground', 'packs', 'governance', 'fleet', 'help'];
       allViews.forEach(v => {
         const el = document.getElementById(`tab-view-${v}`);
         if (el) el.style.display = (v === tab) ? 'block' : 'none';
@@ -6909,6 +7017,7 @@ pantry prune</pre>
       if (tab === 'packs') initModelPacksStudio();
       if (tab === 'performance') fetchSpeculativePairs();
       if (tab === 'governance') refreshGovernance();
+      if (tab === 'fleet') refreshFleet();
       if ((tab === 'performance' || tab === 'usage') && lastStats) {
         requestAnimationFrame(() => renderUI(lastStats));
       }
@@ -6916,6 +7025,66 @@ pantry prune</pre>
       // Re-trigger sparklines once tab layout is computed
       if (tab === 'monitor' && lastStats) {
         requestAnimationFrame(() => renderUI(lastStats));
+      }
+    }
+
+    async function refreshFleet() {
+      const badge = document.getElementById('fleet-status-badge');
+      const grid = document.getElementById('fleet-peer-grid');
+      const disabledBox = document.getElementById('fleet-disabled-msg');
+      const disabledText = document.getElementById('fleet-disabled-text');
+      try {
+        const res = await fetch('/v1/peers');
+        const data = await res.json();
+        const enabled = !!data.enabled;
+        if (badge) {
+          badge.textContent = enabled ? 'Enabled' : 'Off';
+          badge.className = 'status-badge ' + (enabled ? 'ok' : '');
+        }
+        const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        set('fleet-enabled', enabled ? 'Yes' : 'No');
+        set('fleet-node-id', data.node_id || '—');
+        set('fleet-advertise', data.advertise || '—');
+        set('fleet-peer-count', String(data.peer_count ?? 0));
+        set('fleet-routing', data.routing || 'proxy');
+        set('fleet-trust', data.trust || 'shared_fleet_key');
+        if (!enabled) {
+          if (disabledBox) disabledBox.style.display = 'block';
+          if (disabledText) disabledText.textContent = data.message || 'Fleet discovery is off on this daemon.';
+          if (grid) grid.innerHTML = '';
+          return;
+        }
+        if (disabledBox) disabledBox.style.display = 'none';
+        const peers = Array.isArray(data.peers) ? data.peers : [];
+        if (grid) {
+          if (!peers.length) {
+            grid.innerHTML = '<div class="gov-card"><div style="color:var(--text-muted);font-size:13px;">No peers yet — start another node with the same fleet key.</div></div>';
+          } else {
+            grid.innerHTML = peers.map(p => {
+              const loaded = (p.loaded || []).slice(0, 4).map(x => `<code>${escapeHtml(x)}</code>`).join(' ');
+              const mods = (p.modalities || []).slice(0, 6).join(', ') || '—';
+              const selfBadge = p.self ? '<span class="status-badge ok">this node</span>' : '<span class="status-badge">peer</span>';
+              return `<div class="gov-card">
+                <div class="gov-card-header">
+                  <div class="gov-card-title">${escapeHtml(p.name || p.id)}</div>
+                  ${selfBadge}
+                </div>
+                <div class="gov-item"><span class="lbl">Endpoint</span><span class="val font-mono">${escapeHtml(p.base_url || '')}</span></div>
+                <div class="gov-item"><span class="lbl">Version</span><span class="val">${escapeHtml(p.version || '—')}</span></div>
+                <div class="gov-item"><span class="lbl">RAM free</span><span class="val">${(p.ram_free_gb ?? 0).toFixed?.(1) || p.ram_free_gb} / ${(p.ram_total_gb ?? 0).toFixed?.(1) || p.ram_total_gb} GB</span></div>
+                <div class="gov-item"><span class="lbl">Packages</span><span class="val">${p.packages ?? 0}</span></div>
+                <div class="gov-item"><span class="lbl">Modalities</span><span class="val">${escapeHtml(mods)}</span></div>
+                <div class="gov-item"><span class="lbl">Loaded</span><span class="val" style="font-size:11px;">${loaded || '—'}</span></div>
+                <div class="gov-item"><span class="lbl">Age</span><span class="val">${p.age_seconds ?? '—'}s${p.rtt_ms != null ? ' · RTT ' + p.rtt_ms + 'ms' : ''}</span></div>
+                <div class="gov-item"><span class="lbl">Catalog</span><span class="val font-mono" style="font-size:11px;word-break:break-all;">${escapeHtml(p.catalog_url || '—')}</span></div>
+              </div>`;
+            }).join('');
+          }
+        }
+      } catch (err) {
+        if (badge) { badge.textContent = 'Error'; badge.className = 'status-badge'; }
+        if (disabledBox) disabledBox.style.display = 'block';
+        if (disabledText) disabledText.textContent = 'Failed to load /v1/peers: ' + (err.message || err);
       }
     }
 
@@ -7753,12 +7922,17 @@ pantry prune</pre>
         const models = json.data || [];
         if (models.length > 0) modelsLoaded = true;
 
-        const fillSelect = (id, filterFn) => {
+        const fillSelect = (id, filterFn, prefixOpts) => {
           const el = document.getElementById(id);
           if (!el) return;
-          el.innerHTML = models.filter(filterFn).map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.id)}</option>`).join('');
+          const prefixed = (prefixOpts || []).map(o => `<option value="${escapeHtml(o.value)}">${escapeHtml(o.label)}</option>`).join('');
+          el.innerHTML = prefixed + models.filter(filterFn).map(m => `<option value="${escapeHtml(m.id)}">${escapeHtml(m.id)}</option>`).join('');
         };
-        fillSelect('pg-chat-model', m => (m.modalities || []).includes('text'));
+        fillSelect('pg-chat-model', m => (m.modalities || []).includes('text'), [
+          { value: 'chat-auto', label: 'chat-auto (router)' },
+          { value: 'chat-compact', label: 'chat-compact' },
+          { value: 'chat-standard', label: 'chat-standard' },
+        ]);
         fillSelect('pg-img-model', m => (m.modalities || []).includes('image_gen') || (m.modalities || []).includes('image'));
         fillSelect('pg-audio-model', m => (m.modalities || []).includes('music') || (m.modalities || []).includes('audio'));
         fillSelect('pg-stt-model', m => (m.modalities || []).includes('stt'));
@@ -7790,7 +7964,12 @@ pantry prune</pre>
             })
           });
           const json = await res.json();
-          outBox.textContent = json.choices?.[0]?.message?.content || JSON.stringify(json, null, 2);
+          let text = json.choices?.[0]?.message?.content || JSON.stringify(json, null, 2);
+          if (json.pantry_route) {
+            const r = json.pantry_route;
+            text = `[router: ${r.complexity} → ${r.alias} via ${r.method}]\n\n` + text;
+          }
+          outBox.textContent = text;
           document.getElementById('btn-pg-chat-copy').style.display = 'block';
         } catch (err) {
           outBox.textContent = `Error: ${err.message}`;

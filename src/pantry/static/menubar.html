@@ -620,8 +620,17 @@
 <script>
 (function () {
   "use strict";
-  var P = window.PANTRY || { host: "127.0.0.1", port: 18787, totalRamGb: 32, embedded: true };
+  var P = window.PANTRY || { host: "127.0.0.1", port: 18787, totalRamGb: 32, embedded: true, apiKey: null };
   var BASE = "http://" + P.host + ":" + P.port;
+
+  function authHeaders(extra) {
+    var h = Object.assign({}, extra || {});
+    if (P.apiKey) {
+      h["Authorization"] = "Bearer " + P.apiKey;
+      h["X-API-Key"] = P.apiKey;
+    }
+    return h;
+  }
   var ROLES = ["chat", "reasoning", "code"];
   var TIER_RANK = { standard: 0, compact: 1 };
   var ROLE_BLURB = {
@@ -658,6 +667,7 @@
     expanded: {},
     memOpen: false,
     offline: false,
+    authError: false,
     filter: "all",
     query: "",
     toastTimer: null,
@@ -802,14 +812,18 @@
   }
 
   async function api(path, opts) {
+    opts = opts || {};
+    opts.headers = authHeaders(opts.headers);
     var r = await fetch(BASE + path, opts);
     if (!r.ok) {
       var detail = "";
       try {
         var j = await r.json();
-        detail = (j && (j.detail || j.message)) || "";
+        detail = (j && (j.detail || (j.error && j.error.message) || j.message)) || "";
       } catch (_) { /* ignore */ }
-      throw new Error(detail || ("HTTP " + r.status));
+      var err = new Error(detail || ("HTTP " + r.status));
+      err.status = r.status;
+      throw err;
     }
     if (r.status === 204) return null;
     var ct = r.headers.get("content-type") || "";
@@ -904,7 +918,8 @@
     schedulePoll();
     try {
       var r = await fetch(BASE + "/v1/pull", {
-        method: "POST", headers: { "Content-Type": "application/json" },
+        method: "POST",
+        headers: authHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ package_id: pkgId, stream: true })
       });
       if (!r.ok || !r.body) throw new Error("HTTP " + r.status);
@@ -1231,8 +1246,11 @@
   }
 
   function offlineHtml() {
+    var hint = state.authError
+      ? "API key required — restart with the same --api-key / PANTRY_API_KEY so the menu bar can authenticate."
+      : ("The daemon isn't responding at<br>" + esc(P.host) + ":" + esc(P.port) + ".");
     return '<div class="offline"><div class="mark">P</div><h2>pantry is offline</h2>' +
-      "<p>The daemon isn't responding at<br>" + esc(P.host) + ":" + esc(P.port) + ".</p>" +
+      "<p>" + hint + "</p>" +
       (P.embedded ? "" : '<button type="button" class="btn primary" id="startserve">Start pantry serve</button>') +
       '</div><div class="footer"><span class="ver">pantry</span>' +
       '<span class="actions"><button type="button" class="btn" id="quit">Quit</button></span></div>';
@@ -1364,8 +1382,10 @@
         state.health = h;
         state.models = (mr && mr.data) || [];
         state.offline = false;
+        state.authError = false;
       } catch (e) {
         state.offline = true;
+        state.authError = !!(e && (e.status === 401 || e.status === 403));
       }
       render(false);
     } finally {

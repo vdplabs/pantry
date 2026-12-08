@@ -21,7 +21,7 @@ pantry packages declare one or more **modalities**. Resolve and HTTP routes are 
 1. Request `modality` is normalized (`chat` → `text`, `stt` / `transcribe` → `stt`, `embeddings` → `embed`).
 2. Only packages whose `modalities` list contains that key are candidates.
 3. There is **no** fallback to `role: chat` for non-text requests.
-4. Soft aliases are scoped: `chat-compact` → text; `embed-compact` → `embed`; `whisper-1` / `whisper-compact` → `stt`; `image-standard` / `image-compact` → `image_gen`; `music-compact` → `music`; `video-compact` → `video`.
+4. Soft aliases are scoped: `chat-compact` / `chat-standard` / `chat-extreme` → text; `chat-auto` → query router then a chat tier (see [API.md](API.md#query-router-optional)); `embed-compact` → `embed`; `whisper-1` / `whisper-compact` → `stt`; `image-standard` / `image-compact` → `image_gen`; `music-compact` → `music`; `video-compact` → `video`.
 
 ```bash
 pantry resolve --modality chat --quality compact

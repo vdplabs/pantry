@@ -71,7 +71,19 @@ Options:
 
 ### Quick Inference Playground
 * Directly embedded into the monitor dashboard to test and benchmark models in real-time.
+* Chat defaults include soft aliases; **`chat-auto (router)`** classifies the prompt then picks compact / standard / extreme (shows `[router: …]` above the reply when present).
 * Send test prompts, observe live token throughput sparklines, verify context fill progress, and benchmark latency directly from the browser.
+
+### API key (when serve uses `PANTRY_API_KEY`)
+* Key icon in the top tools row opens a modal; the value is stored in browser `localStorage` (`pantry_api_key`) and attached to `/v1/*` fetches.
+* Without it, health still loads but model list / playground / packs calls return **401**.
+
+### Fleet tab
+* Shows whether fleet discovery is enabled, this node’s advertise address, and peer cards from `GET /v1/peers`.
+* Enable with `pantry serve --host 0.0.0.0 --fleet --fleet-key …` (same key on every node). Whole-request proxy — not model sharding.
+
+### Help tab
+* CLI flags and HTTP table cover `--api-key`, `--router`, `--fleet`, `POST /v1/route`, and `GET /v1/peers`.
 
 ### Inference & Token Telemetry
 * **Decode Throughput**: Real-time tokens per second (TPS) with live Canvas sparkline.
@@ -96,8 +108,10 @@ Returns the full system telemetry snapshot.
 
 #### Example Request
 ```bash
-curl -s http://127.0.0.1:18787/v1/monitor/stats | jq
+curl -s -H "Authorization: Bearer ${PANTRY_API_KEY:-}" \
+  http://127.0.0.1:18787/v1/monitor/stats | jq
 ```
+*(Omit the header when auth is disabled. `/v1/health` stays public.)*
 
 #### Example Response
 ```json

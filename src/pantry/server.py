@@ -453,10 +453,69 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         svc.start_idle_reaper()
+        from pantry.fleet import (
+            FleetManager,
+            fleet_enabled,
+            fleet_key,
+            get_catalog_url_safe,
+            set_fleet,
+        )
+
+        fleet_mgr = None
+        if fleet_enabled():
+            key = fleet_key()
+            if not key:
+                logger.warning(
+                    "PANTRY_FLEET=1 but no PANTRY_FLEET_KEY / PANTRY_API_KEY — fleet discovery not started"
+                )
+            else:
+                bind_host = os.environ.get("PANTRY_HOST", "127.0.0.1")
+                bind_port = int(os.environ.get("PANTRY_PORT", "18787"))
+
+                def _fleet_snapshot() -> dict[str, Any]:
+                    state = store.read_state(max_age=5.0)
+                    mem = memory_snapshot(apply_limits=False, max_age=5.0)
+                    device = mem.get("device") if isinstance(mem.get("device"), dict) else {}
+                    total = float(
+                        device.get("memory_size_bytes")
+                        or mem.get("total_bytes")
+                        or 0
+                    )
+                    used = float(mem.get("active_bytes") or mem.get("used_bytes") or 0)
+                    free_gb = max(0.0, (total - used) / (1024**3)) if total else 0.0
+                    total_gb = total / (1024**3) if total else 0.0
+                    manifests = store.list_manifests(max_age=30.0)
+                    mods: set[str] = set()
+                    for m in manifests[:64]:
+                        for x in m.modalities or []:
+                            mods.add(str(x))
+                    return {
+                        "version": __version__,
+                        "ram_free_gb": free_gb,
+                        "ram_total_gb": total_gb,
+                        "packages": len(manifests),
+                        "loaded": list(state.get("loaded") or []),
+                        "modalities": sorted(mods),
+                        "catalog_url": get_catalog_url_safe(),
+                    }
+
+                fleet_mgr = FleetManager(
+                    home=store.root,
+                    bind_host=bind_host,
+                    bind_port=bind_port,
+                    key=key,
+                    local_snapshot=_fleet_snapshot,
+                )
+                fleet_mgr.start()
+                set_fleet(fleet_mgr)
+                svc.fleet = fleet_mgr  # type: ignore[attr-defined]
 
         try:
             yield
         finally:
+            if fleet_mgr is not None:
+                fleet_mgr.stop()
+                set_fleet(None)
             await svc.stop_idle_reaper()
 
     app = FastAPI(title="pantry", version=__version__, lifespan=lifespan)
@@ -559,6 +618,8 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
             "resolve": "/v1/resolve",
             "audit": "/v1/audit",
             "policy": "/v1/policy",
+            "peers": "/v1/peers",
+            "route": "/v1/route",
             "adapters": "/v1/adapters",
             "shm": "/v1/shm",
             "storage": "/v1/storage",
@@ -586,6 +647,48 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
                     {"time": time.strftime("%H:%M:%S"), "timestamp": time.time(), "message": "Telemetry & stats reset"}
                 ]
         return {"ok": True}
+
+    def _fleet_health_summary() -> dict[str, Any]:
+        from pantry.fleet import fleet_enabled, get_fleet
+
+        mgr = get_fleet()
+        if mgr is None:
+            return {"enabled": fleet_enabled(), "peer_count": 0, "peers": []}
+        st = mgr.status()
+        return {
+            "enabled": True,
+            "node_id": st.get("node_id"),
+            "peer_count": st.get("peer_count", 0),
+            "advertise": st.get("advertise"),
+        }
+
+    def _router_health_summary() -> dict[str, Any]:
+        from pantry.router import router_enabled, router_llm_enabled
+
+        return {
+            "enabled": router_enabled(),
+            "llm": router_llm_enabled(),
+            "aliases": ["chat-auto", "auto"],
+        }
+
+    @app.get("/v1/peers")
+    def list_peers() -> dict[str, Any]:
+        """Fleet peer list (self + discovered). Empty when fleet is disabled."""
+        from pantry.fleet import fleet_enabled, get_fleet
+
+        mgr = get_fleet()
+        if mgr is None:
+            return {
+                "enabled": fleet_enabled(),
+                "routing": "proxy",
+                "trust": "shared_fleet_key",
+                "peers": [],
+                "message": (
+                    "Fleet disabled. Start with PANTRY_FLEET=1 and PANTRY_FLEET_KEY "
+                    "(or PANTRY_API_KEY) and bind --host to a LAN address."
+                ),
+            }
+        return mgr.status()
 
     @app.get("/v1/health")
     def health() -> dict[str, Any]:
@@ -616,6 +719,8 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
             "home": str(store.root),
             "data": str(store.data_root),
             "auth_required": auth_required(),
+            "fleet": _fleet_health_summary(),
+            "router": _router_health_summary(),
             "socket": str(store.socket_path) if store.socket_path.exists() else None,
             "shm": {
                 "dir": str(store.shm_dir),
@@ -1416,9 +1521,58 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
 
         return StreamingResponse(text_event_stream(), media_type="text/event-stream")
 
+    @app.post("/v1/route")
+    async def route_preview(req: CompleteRequest) -> dict[str, Any]:
+        """Classify chat complexity and show which soft alias pantry would use (no generation)."""
+        from pantry.router import route_chat_request, router_enabled, should_route_model
+
+        if not should_route_model(req.model) and not router_enabled():
+            return {
+                "routed": False,
+                "message": "Pass model chat-auto (or set PANTRY_ROUTER=1 for chat-standard).",
+                "model": req.model,
+            }
+        decision = await route_chat_request(
+            svc,
+            model=req.model,
+            messages=req.messages,
+            has_tools=bool(req.tools),
+        )
+        return {"routed": True, "decision": decision.to_dict()}
+
     @app.post("/v1/chat/completions")
-    async def chat_completions(req: CompleteRequest) -> Any:
-        pkg = svc.resolve_model(req.model)
+    async def chat_completions(request: Request, req: CompleteRequest) -> Any:
+        route_decision = None
+        route_headers: dict[str, str] = {}
+        effective_model = req.model
+        from pantry.router import (
+            resolve_routed_package,
+            route_chat_request,
+            should_route_model,
+        )
+
+        if should_route_model(req.model) and request.headers.get("x-pantry-router", "1") != "0":
+            route_decision = await route_chat_request(
+                svc,
+                model=req.model,
+                messages=req.messages,
+                has_tools=bool(req.tools),
+            )
+            effective_model = route_decision.alias
+            if route_decision.prefer_speculative and not req.prefer_speculative:
+                req.prefer_speculative = True
+            try:
+                pkg = resolve_routed_package(svc, route_decision)
+            except LookupError as e:
+                raise HTTPException(status_code=404, detail=str(e)) from e
+            route_headers = {
+                "X-Pantry-Route-Complexity": route_decision.complexity,
+                "X-Pantry-Route-Alias": route_decision.alias,
+                "X-Pantry-Route-Method": route_decision.method,
+                "X-Pantry-Route-Package": pkg.id,
+            }
+        else:
+            pkg = svc.resolve_model(req.model)
         svc.touch_model(pkg.id)
         if not _is_text_package(pkg):
             raise HTTPException(
@@ -1428,6 +1582,64 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
                     f"(modalities={pkg.modalities}); use /v1/images/generations for image_gen"
                 ),
             )
+        # Transparent fleet proxy: when weights missing locally (or X-Pantry-Route: fleet),
+        # forward the whole request to a peer. No model sharding.
+        if request.headers.get("x-pantry-fleet-hop") != "1":
+            from pantry.fleet import get_fleet, proxy_request
+
+            fleet = get_fleet()
+            route = (request.headers.get("x-pantry-route") or "auto").strip().lower()
+            weights_ok = store.weights_ready(pkg)
+            want_fleet = fleet is not None and route not in {"local", "off", "0", "false"}
+            need_proxy = want_fleet and ((not weights_ok) or route in {"fleet", "peer", "remote"})
+            if need_proxy and fleet is not None:
+                peer = fleet.best_peer_for(
+                    package_id=pkg.id,
+                    modality="text",
+                    min_ram_gb=float(getattr(pkg, "ram_gb_min", 0) or 0),
+                )
+                if peer is not None:
+                    body = json.loads(req.model_dump_json())
+                    # Peer should run the already-chosen package, not re-route.
+                    body["model"] = pkg.id
+                    from pantry.fleet import proxy_stream as fleet_proxy_stream
+
+                    if req.stream:
+                        try:
+                            status, hdrs, chunks = await fleet_proxy_stream(
+                                peer,
+                                "POST",
+                                "/v1/chat/completions",
+                                json_body=body,
+                            )
+                        except RuntimeError as e:
+                            raise HTTPException(status_code=502, detail=str(e)) from e
+                        return StreamingResponse(
+                            chunks,
+                            media_type=hdrs.get("content-type") or "text/event-stream",
+                            headers={"X-Pantry-Fleet-Peer": peer.base_url},
+                        )
+                    status, hdrs, content = await proxy_request(
+                        peer,
+                        "POST",
+                        "/v1/chat/completions",
+                        json_body=body,
+                    )
+                    if status >= 400:
+                        raise HTTPException(
+                            status_code=status,
+                            detail={
+                                "message": "fleet peer request failed",
+                                "peer": peer.base_url,
+                                "body": content.decode("utf-8", errors="replace")[:500],
+                            },
+                        )
+                    return Response(
+                        content=content,
+                        status_code=status,
+                        media_type=hdrs.get("content-type") or "application/json",
+                        headers={"X-Pantry-Fleet-Peer": peer.base_url},
+                    )
         if not store.weights_ready(pkg):
             raise HTTPException(
                 status_code=409,
@@ -1551,7 +1763,7 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
                     "id": f"chatcmpl-{uuid.uuid4().hex[:12]}",
                     "object": "chat.completion",
                     "created": int(time.time()),
-                    "model": req.model,
+                    "model": effective_model if route_decision else req.model,
                     "package_id": pkg.id,
                     "system_fingerprint": "fp_pantry_mlx",
                     "speculative": speculative,
@@ -1569,6 +1781,10 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
                     res["adapters"] = req_adapters
                 if speculative and isinstance(usage.get("speculative"), dict):
                     res["speculative_details"] = usage["speculative"]
+                if route_decision is not None:
+                    res["pantry_route"] = route_decision.to_dict()
+                if route_headers:
+                    return JSONResponse(content=res, headers=route_headers)
                 return res
             except Exception as exc:
                 dur_ms = int(max(0.01, time.time() - t0) * 1000)
@@ -1590,9 +1806,10 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
             assembled: list[str] = []
             stream_usage: dict[str, Any] = {}
             svc.active_streams += 1
+            stream_model_name = effective_model if route_decision else req.model
 
             async def _locked_stream() -> AsyncIterator[str]:
-                async with svc.scheduler.hold(req.priority, modality="text", model=req.model, description="Streaming chat response…"):
+                async with svc.scheduler.hold(req.priority, modality="text", model=stream_model_name, description="Streaming chat response…"):
                     with svc.tracking_load(pkg.id, "Streaming chat response…", modality="text"):
                         async for chunk in runtime.stream(
                             pkg,
@@ -1617,6 +1834,16 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
                 # Always stream token deltas live. When tools are enabled we still
                 # emit content as it arrives (so the UI isn't stuck on a spinner);
                 # tool_calls are parsed and emitted once the stream completes.
+                if route_decision is not None:
+                    meta = {
+                        "id": cid,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": stream_model_name,
+                        "pantry_route": route_decision.to_dict(),
+                        "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}],
+                    }
+                    yield f"data: {json.dumps(meta)}\n\n".encode()
                 async for piece in _locked_stream():
                     if not piece:
                         continue
@@ -1627,7 +1854,7 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
                         "id": cid,
                         "object": "chat.completion.chunk",
                         "created": created,
-                        "model": req.model,
+                        "model": stream_model_name,
                         "choices": [
                             {
                                 "index": 0,
@@ -1758,7 +1985,11 @@ def create_app(store: PackageStore, worker_isolation: bool = False) -> FastAPI:
             finally:
                 svc.active_streams = max(0, svc.active_streams - 1)
 
-        return StreamingResponse(event_stream(), media_type="text/event-stream")
+        return StreamingResponse(
+            event_stream(),
+            media_type="text/event-stream",
+            headers=route_headers or None,
+        )
 
     @app.get("/v1/speculative/pairs")
     def speculative_pairs() -> dict[str, Any]:

@@ -89,11 +89,28 @@ export default function ChatInput({ placeholder, onSend, autoFocus, disabled }: 
   const [activePromptId, setActivePromptId] = useState('default');
   const [inputValue, setInputValue] = useState('');
 
-  const currentModel = state.models.find(m =>
-    m.id === state.model ||
-    m.package_id === state.model ||
-    m.label === state.model ||
-    (m.aliases || []).includes(state.model)
+  const routerModel = {
+    id: 'chat-auto',
+    label: 'chat-auto (router)',
+    package_id: 'chat-auto',
+    modalities: ['text'],
+    aliases: ['auto', 'router'],
+    runtime: 'router',
+    role: 'chat',
+    quality_tier: 'auto',
+    weights_ready: true,
+    family: 'router',
+  } as const;
+
+  const currentModel = (
+    state.model === 'chat-auto' || state.model === 'auto' || state.model === 'router'
+      ? routerModel
+      : state.models.find(m =>
+          m.id === state.model ||
+          m.package_id === state.model ||
+          m.label === state.model ||
+          (m.aliases || []).includes(state.model)
+        )
   ) || state.models[0];
 
   const chatModels = state.models.filter(m =>
@@ -105,7 +122,10 @@ export default function ChatInput({ placeholder, onSend, autoFocus, disabled }: 
       (m.role || '').toLowerCase().includes('coding')
     )
   );
-  const displayModels = sortModelsForPicker(chatModels.length > 0 ? chatModels : state.models.filter(m => m.weights_ready !== false));
+  const displayModels = [
+    routerModel,
+    ...sortModelsForPicker(chatModels.length > 0 ? chatModels : state.models.filter(m => m.weights_ready !== false)),
+  ];
 
   const isVisionModel = (currentModel?.modalities || []).some(m => m.toLowerCase().includes('vision') || m.toLowerCase().includes('image')) ||
     (currentModel?.role || '').toLowerCase().includes('vision') ||

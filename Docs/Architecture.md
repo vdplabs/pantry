@@ -101,11 +101,13 @@ Requests are serialized **per modality** (chat vs image vs video, etc.). Within 
 ## Security posture
 
 - Bind to loopback by default (`127.0.0.1`), configurable via `--host` for LAN.
-- Optional API auth: set `PANTRY_API_KEY` or `pantry serve --api-key …` to require `Authorization: Bearer` / `X-API-Key` on API routes (dashboard + `/v1/health` stay open).
+- Optional API auth: set `PANTRY_API_KEY` or `pantry serve --api-key …` to require `Authorization: Bearer` / `X-API-Key` on API routes (static UI + `/v1/health` stay open). Dashboard / pantry-app store the key locally; the menu bar and CLI read `PANTRY_API_KEY` from the environment.
 - No arbitrary shell from packages.
 - **Signed governance policy** (optional): activate an Ed25519-signed allowlist under `PANTRY_HOME/policy/`. Default **fail-open** when inactive; `PANTRY_POLICY_STRICT=1` treats bad signatures as hard failure; `PANTRY_POLICY_REQUIRE=1` refuses model ops until a verified policy is active. See [Governance.md](Governance.md).
 - **Metadata-only audit trail**: `$PANTRY_HOME/audit/events.jsonl` records who / model / when / resolve / policy / recipe digest / policy version. Never prompts or completions. See [Audit.md](Audit.md).
 - **Signed remote catalog** (optional): `pantry catalog sync --verify` checks `index.json.sig` with `PANTRY_CATALOG_PUBKEY` or `$PANTRY_HOME/policy/trust/catalog.pub`.
 - **MCP** (optional): `pip install -e '.[mcp]'` (or `pantry[mcp]` after PyPI publishes the extra), then `pantry mcp` exposes resolve/chat/health/list_models over stdio. Details in [API.md](API.md#mcp-optional).
+- **Fleet pool** (optional): opt-in LAN discovery (`--fleet` + shared key) and whole-request proxy routing — not layer sharding. Dashboard **Fleet** tab + `GET /v1/peers`. See [API.md](API.md#fleet-pool-optional).
+- **Query router** (optional): `chat-auto` / `--router` classifies complexity then picks compact/standard/extreme before load. See [API.md](API.md#query-router-optional).
 - **Worker isolation**: `--worker-isolation` runs MLX **and** CUDA chat engines in a subprocess so unload can reclaim GPU driver allocations.
 

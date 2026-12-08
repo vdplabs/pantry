@@ -57,11 +57,12 @@ pantry dashboard
 ```bash
 curl -s http://127.0.0.1:18787/v1/chat/completions \
   -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer ${PANTRY_API_KEY:-not-needed}" \
   -d '{
-    "model": "chat-compact",
+    "model": "chat-auto",
     "messages": [{"role": "user", "content": "Explain unified memory in one sentence."}],
     "max_tokens": 64
-  }' | jq '.choices[0].message.content'
+  }' | jq '{route: .pantry_route, text: .choices[0].message.content}'
 ```
 
 ---
@@ -131,7 +132,9 @@ When the daemon is running, open **`http://127.0.0.1:18787/dashboard`** (or run 
    - Real-time accounting of session and cumulative tokens across all modalities (Text, Images, Audio, Video, Embeddings).
    - Side-by-side comparison showing actual money saved versus commercial cloud API rates (OpenAI GPT-4o, Claude 3.5 Sonnet).
 4. **⚡ Playground**:
-   - Test chat completions, diffusion image generation, and audio transcriptions directly from your browser.
+   - Test chat completions (including **`chat-auto`** query routing), diffusion image generation, and audio transcriptions directly from your browser.
+5. **Fleet / Help / API key**:
+   - Optional LAN fleet peer view, in-dashboard CLI/HTTP help, and a key icon when `PANTRY_API_KEY` is enabled on serve.
 
 ---
 
@@ -159,7 +162,9 @@ When the daemon is running, open **`http://127.0.0.1:18787/dashboard`** (or run 
 | `pantry resolve …` | Arbitrate model selection from capability constraints (Patent Claim 1) |
 | `pantry list` | List all available and installed model packages |
 | `pantry load` / `unload` | Warm model weights into memory or release allocations |
-| `pantry serve` | Start OpenAI-compatible HTTP daemon + macOS menu bar |
+| `pantry serve` | Start OpenAI-compatible HTTP daemon + macOS menu bar (`--api-key`, `--router`, `--fleet` optional) |
+| `pantry chat --model chat-auto "…"` | Terminal chat; `chat-auto` picks compact/standard/extreme by complexity |
+| `pantry mcp` | Stdio MCP proxy to a running daemon (`pip install -e '.[mcp]'`) |
 | `pantry dashboard` | Open the interactive Web System Monitor in your default browser |
 | `pantry patent` / `claims` | Display Patent Application # 64/148,883 specifications & live telemetry |
 | `pantry storage` | Inspect CAS deduplication ratio and disk savings |
@@ -177,7 +182,9 @@ Pantry exposes standard OpenAI-compatible endpoints along with local host manage
 
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `POST` | `/v1/chat/completions` | Streaming SSE & non-streaming chat with exact token accounting & tool calling |
+| `POST` | `/v1/chat/completions` | Streaming SSE & non-streaming chat; `model: chat-auto` routes by complexity |
+| `POST` | `/v1/route` | Preview query-router decision (no generation) |
+| `GET` | `/v1/peers` | Fleet pool: this node + discovered LAN peers |
 | `POST` | `/v1/images/generations` | Diffusion image generation powered by `mflux` (FLUX.1-schnell/dev) |
 | `POST` | `/v1/audio/transcriptions` | Speech-to-text audio transcription powered by `mlx-whisper` |
 | `POST` | `/v1/embeddings` | Vector embeddings generation (single or batched) |
@@ -186,7 +193,7 @@ Pantry exposes standard OpenAI-compatible endpoints along with local host manage
 | `POST` | `/v1/storage/prune` | Garbage collection of unreferenced weight chunks |
 | `GET` | `/v1/monitor/stats` | Comprehensive telemetry feed powering the Web Dashboard |
 | `POST` | `/v1/models/unload` | Eager memory release with worker process termination |
-| `GET` | `/v1/health` | Service uptime, active models, and unified memory pressure |
+| `GET` | `/v1/health` | Service uptime, auth/fleet/router flags, active models, memory pressure |
 
 ---
 
